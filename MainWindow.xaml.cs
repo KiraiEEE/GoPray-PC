@@ -24,21 +24,24 @@ namespace GoPray
     public sealed class PrayerRowView
     {
         public string Name { get; init; } = "";
+        /// <summary>The Arabic name beside it; empty when the interface is already Arabic.</summary>
+        public string ArabicName { get; init; } = "";
         public string Time { get; init; } = "";
-        /// <summary>Countdown shown against the next prayer only.</summary>
-        public string Note { get; init; } = "";
-        /// <summary>When the congregation starts, if the mosque publishes it and it is switched on.</summary>
-        public string Iqamah { get; init; } = "";
-        /// <summary>Tracks the row: greyed out once the prayer has passed, accented while it is next.</summary>
-        public Brush IqamahForeground { get; init; } = Brushes.Gray;
+        /// <summary>
+        /// The highlighted row's second line: its iqamah and how long until it, e.g.
+        /// "Iqamah 12:18 · in 18 min". Every other row is a single line — a prayer that has passed
+        /// has no use for its congregation time, and later ones get theirs when they come up.
+        /// </summary>
+        public string Detail { get; init; } = "";
         public Brush RowBackground { get; init; } = Brushes.Transparent;
         public Brush Foreground { get; init; } = Brushes.Gray;
+        public Brush ArabicForeground { get; init; } = Brushes.Gray;
         public FontWeight Weight { get; init; } = FontWeights.Normal;
         public Visibility MarkerVisibility { get; init; } = Visibility.Collapsed;
-        public Visibility NoteVisibility =>
-            string.IsNullOrEmpty(Note) ? Visibility.Collapsed : Visibility.Visible;
-        public Visibility IqamahVisibility =>
-            string.IsNullOrEmpty(Iqamah) ? Visibility.Collapsed : Visibility.Visible;
+        public Visibility DetailVisibility =>
+            string.IsNullOrEmpty(Detail) ? Visibility.Collapsed : Visibility.Visible;
+        public Visibility ArabicVisibility =>
+            string.IsNullOrEmpty(ArabicName) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Presentation wrapper around a <see cref="LocationResult"/>.</summary>
@@ -318,8 +321,11 @@ namespace GoPray
         {
             var settings = PrayerService.Instance.Settings;
 
-            double width = Width;
-            double height = Height;
+            // The measured size once there is one, never just the declared one. WPF-UI's
+            // FluentWindow style sets MinWidth=460, which silently overrode Width=384: every
+            // placement was computed for a window 76px narrower than the one on screen, so
+            // clamping to the right edge left the timetable's times hanging off the monitor.
+            var (width, height) = WindowSize();
 
             // The monitor the widget is on, not whichever one Windows calls primary. Clamping to
             // SystemParameters.WorkArea used to yank the expanded window across to the main display
@@ -354,6 +360,17 @@ namespace GoPray
             Top = Ui.Clamp(Top, work.Top + 4, Math.Max(work.Top + 4, work.Bottom - height - 4));
         }
 
+        /// <summary>Largest of measured, declared and minimum size — the one Windows will actually use.</summary>
+        private (double Width, double Height) WindowSize()
+        {
+            static double Pick(double actual, double declared, double min)
+                => Math.Max(double.IsFinite(actual) && actual > 0 ? actual
+                          : double.IsFinite(declared) ? declared : 0,
+                            double.IsFinite(min) ? min : 0);
+
+            return (Pick(ActualWidth, Width, MinWidth), Pick(ActualHeight, Height, MinHeight));
+        }
+
         private void SavePosition()
         {
             var settings = PrayerService.Instance.Settings;
@@ -371,15 +388,11 @@ namespace GoPray
             _positionSave.Start();
         }
 
-        /// <summary>Only meaningful for Expanded: a DPI change under a fixed-size window can leave
-        /// it mis-anchored relative to the widget.</summary>
+        /// <summary>A DPI change, or a size settled only once shown, can leave the window
+        /// mis-anchored or past the screen edge; placing again re-anchors and re-clamps it.</summary>
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (e.HeightChanged && IsLoaded && IsVisible
-                && PrayerService.Instance.Settings.MainFollowsWidget)
-            {
-                PlaceWindow();
-            }
+            if (IsLoaded && IsVisible && !_dismissing) PlaceWindow();
         }
 
         // ── Interaction ────────────────────────────────────────────────────────
@@ -400,8 +413,17 @@ namespace GoPray
         {
             var service = PrayerService.Instance;
 
-            LocationText.Text = service.Settings.LocationLabel();
+            var location = service.Settings.LocationLabel();
+            LocationText.Text = location;
             HijriText.Text = PrayerService.HijriToday();
+
+            // Most mosque names on Mawaqit are Arabic. In the Naskh face they read as the name on
+            // the mosque's own sign; in Segoe UI, as a form field. A Latin name keeps the UI face.
+            bool arabic = location.Any(c => c >= '؀' && c <= 'ۿ');
+            LocationText.FontFamily = arabic
+                ? new FontFamily("Sakkal Majalla, Segoe UI")
+                : (FontFamily)FindResource("S_FontFamily");
+            LocationText.FontSize = arabic ? 24 : 18;
 
             // Only a genuine absence of times warrants a banner. "Cached" means the provider's own
             // times for today are on screen and simply were not re-checked — nothing is wrong, and
@@ -636,64 +658,79 @@ namespace GoPray
                 return;
             }
 
-            int minutesLeft = (int)Math.Ceiling(Math.Max(0, snapshot.Remaining.TotalMinutes));
-            var signature = string.Join('|', snapshot.NextName, service.Settings.Is24Hour,
+            // One row is "current": the prayer whose congregation is still to start, or failing
+            // that the next adhan. That is the only row that gets a second line.
+            bool awaiting = snapshot.AwaitingIqamah;
+            string current = awaiting ? snapshot.IqamahPrayer
+                           : snapshot.NextIsTomorrow ? ""
+                           : snapshot.NextName;
+            var wait = awaiting ? snapshot.IqamahRemaining : snapshot.Remaining;
+            int minutesLeft = (int)Math.Ceiling(Math.Max(0, wait.TotalMinutes));
+
+            var signature = string.Join('|', current, awaiting, service.Settings.Is24Hour,
                 service.Settings.ShowIqamah, Localization.Current,
                 service.Timetable?.FetchedAt.Ticks ?? 0, DateTime.Today.DayOfYear, minutesLeft);
 
             if (signature == _listSignature) return;
             _listSignature = signature;
 
-            var accent = Ui.Theme(this, "AccentTextFillColorPrimaryBrush");
-            var accentRow = Ui.Theme(this, "SubtleFillColorSecondaryBrush");
+            var gold = AppearanceService.GoldBrush;
+            var goldWash = AppearanceService.GoldWashBrush;
             var textPrimary = Ui.Theme(this, "TextFillColorPrimaryBrush");
             var textSecondary = Ui.Theme(this, "TextFillColorSecondaryBrush");
+            var textTertiary = Ui.Theme(this, "TextFillColorTertiaryBrush");
             var textDisabled = Ui.Theme(this, "TextFillColorDisabledBrush");
 
             var now = DateTime.Now;
             var rows = new List<PrayerRowView>();
 
-            bool showIqamah = service.Settings.ShowIqamah;
+            // An Arabic interface already shows these names; printing them twice adds nothing.
+            bool bilingual = Localization.Current != "ar";
 
             foreach (var (name, time) in data.GetAllForDay())
             {
-                bool isNext = name == snapshot.NextName && !snapshot.NextIsTomorrow;
-                bool isPast = !isNext && PrayerService.IsPast(time, now);
+                bool isCurrent = name == current;
+                bool isPast = !isCurrent && PrayerService.IsPast(time, now);
                 bool isSunrise = name == "Sunrise";
-
-                var iqamah = showIqamah ? data.IqamahFor(name) : "";
 
                 rows.Add(new PrayerRowView
                 {
                     Name = Localization.Prayer(name),
+                    ArabicName = bilingual ? Localization.PrayerArabic(name) : "",
                     Time = PrayerService.FormatClock(time, service.Settings.Is24Hour),
-                    Iqamah = iqamah.Length == 0
-                        ? ""
-                        : Localization.T("S_Iqamah",
-                            PrayerService.FormatClock(iqamah, service.Settings.Is24Hour)),
-                    Note = isNext ? DescribeWait(minutesLeft) : "",
-                    RowBackground = isNext ? accentRow : Brushes.Transparent,
-                    Foreground = isNext ? accent
+                    Detail = isCurrent ? DescribeCurrent(data, name, minutesLeft, awaiting) : "",
+                    RowBackground = isCurrent ? goldWash : Brushes.Transparent,
+                    Foreground = isCurrent ? gold
                                : isPast ? textDisabled
                                : isSunrise ? textSecondary
                                : textPrimary,
-                    IqamahForeground = isNext ? accent
+                    ArabicForeground = isCurrent ? gold
                                      : isPast ? textDisabled
-                                     : textSecondary,
-                    Weight = isNext ? FontWeights.SemiBold : FontWeights.Normal,
-                    MarkerVisibility = isNext ? Visibility.Visible : Visibility.Collapsed
+                                     : textTertiary,
+                    Weight = isCurrent ? FontWeights.SemiBold : FontWeights.Normal,
+                    MarkerVisibility = isCurrent ? Visibility.Visible : Visibility.Collapsed
                 });
             }
 
             PrayerList.ItemsSource = rows;
         }
 
-        private static string DescribeWait(int minutes) => minutes switch
+        /// <summary>
+        /// The countdown sits beside whatever it counts down to. Before the adhan that is the row's
+        /// own time, so it leads: "in 18 min · Iqamah 12:18". After the adhan it is the iqamah:
+        /// "Iqamah 12:18 · in 4 min". Either order the other way round misreads.
+        /// </summary>
+        private static string DescribeCurrent(GoPrayData day, string prayer, int minutes, bool awaitingIqamah)
         {
-            <= 1 => Localization.T("S_WaitNow"),
-            < 60 => Localization.T("S_WaitMinutes", minutes),
-            _ => Localization.T("S_WaitHours", minutes / 60, minutes % 60)
-        };
+            var settings = PrayerService.Instance.Settings;
+            var iqamah = settings.ShowIqamah ? day.IqamahFor(prayer) : "";
+            var countdown = Localization.Wait(minutes);
+            if (iqamah.Length == 0) return countdown;
+
+            var iqamahText = Localization.T("S_Iqamah", PrayerService.FormatClock(iqamah, settings.Is24Hour));
+            return awaitingIqamah ? $"{iqamahText} · {countdown}" : $"{countdown} · {iqamahText}";
+        }
+
 
         // ── Settings ───────────────────────────────────────────────────────────
 
@@ -733,12 +770,12 @@ namespace GoPray
 
             SelectByTag(WidgetLayoutCombo, settings.WidgetLayout);
             SelectByTag(WidgetTextSizeCombo, settings.WidgetTextSize);
-            WidgetProgressToggle.IsChecked = settings.WidgetShowProgress;
             WidgetActionsToggle.IsChecked = settings.WidgetShowActions;
 
             SelectByTag(LanguageCombo, settings.Language);
             SelectByTag(HijriOffsetCombo, settings.HijriOffset.ToString(CultureInfo.InvariantCulture));
             IqamahToggle.IsChecked = settings.ShowIqamah;
+            SelectByTag(ReminderCombo, settings.ReminderMinutesBefore.ToString(CultureInfo.InvariantCulture));
             UpdatesToggle.IsChecked = settings.CheckForUpdates;
 
             if (_alertSwitches.Count == 0) BuildPrayerAlertRows();
@@ -752,7 +789,6 @@ namespace GoPray
             UpdatePreviewState();
             BuildSettingsRail();
             UpdateSupportAffordance();
-            UpdateWidgetOptionStates();
 
             // Patch included: it is the part that distinguishes two builds people actually have
             // installed, and this line is what they read back when reporting something.
@@ -775,8 +811,7 @@ namespace GoPray
         private void UpdateSourceSummary()
         {
             var settings = PrayerService.Instance.Settings;
-            bool published = settings.Provider == ApiProvider.Mawaqit
-                             && !string.IsNullOrEmpty(settings.MawaqitMosqueUuid);
+            bool published = settings.HasMosque;
 
             CurrentLocationText.Text = settings.LocationLabel();
             SourceMosqueIcon.Visibility = published ? Visibility.Visible : Visibility.Collapsed;
@@ -800,12 +835,6 @@ namespace GoPray
 
         private void WidgetOption_Changed(object sender, RoutedEventArgs e) => CommitSettings();
         private void WidgetOption_Changed(object sender, SelectionChangedEventArgs e) => CommitSettings();
-
-        private void UpdateWidgetOptionStates()
-        {
-            bool hasRows = PrayerService.Instance.Settings.WidgetLayout != "Countdown";
-            Ui.SetRowEnabled(WidgetProgressToggle, WidgetProgressLabel, hasRows);
-        }
 
         // ── Settings sections ──────────────────────────────────────────────────
 
@@ -917,10 +946,13 @@ namespace GoPray
             if (MethodCombo.SelectedItem is ComboBoxItem method && method.Tag is string mt && int.TryParse(mt, out var m))
                 settings.Method = (CalculationMethod)m;
 
-            settings.WidgetShowProgress = WidgetProgressToggle.IsChecked == true;
             settings.WidgetShowActions = WidgetActionsToggle.IsChecked == true;
             settings.ShowIqamah = IqamahToggle.IsChecked == true;
             settings.CheckForUpdates = UpdatesToggle.IsChecked == true;
+
+            if (ReminderCombo.SelectedItem is ComboBoxItem reminder && reminder.Tag is string rt
+                && int.TryParse(rt, NumberStyles.None, CultureInfo.InvariantCulture, out var before))
+                settings.ReminderMinutesBefore = before;
 
             if (HijriOffsetCombo.SelectedItem is ComboBoxItem offset && offset.Tag is string ot
                 && int.TryParse(ot, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var days))
@@ -952,7 +984,6 @@ namespace GoPray
 
             UpdateVolumeRowState();
             UpdatePreviewState();
-            UpdateWidgetOptionStates();
             UpdateDiscordQuickToggle();
 
             // The Hijri line and the iqamah column are both rebuilt from settings rather than

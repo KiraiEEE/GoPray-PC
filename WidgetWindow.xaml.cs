@@ -35,6 +35,8 @@ namespace GoPray
         private bool _measured;
         private bool _subscribed;
         private bool _appExiting;
+        /// <summary>Pinned, but standing aside for a full-screen app.</summary>
+        private bool _yielding;
 
         private string _lastCountdown = "";
         private string _lastName = "";
@@ -52,18 +54,30 @@ namespace GoPray
             InitializeComponent();
 
             _positionSave.Tick += (_, _) => { _positionSave.Stop(); SavePosition(); };
-            _topmostReassert.Tick += (_, _) => WindowInterop.SetTopmost(this, true);
+            _topmostReassert.Tick += (_, _) => ReassertTopmost();
 
             // The handle only exists from the first Show, and this window must never be activatable.
-            SourceInitialized += (_, _) => WindowInterop.SetActivatable(this, false);
+            SourceInitialized += (_, _) =>
+            {
+                WindowInterop.SetActivatable(this, false);
+                WindowInterop.KeepFrameActive(this);
+            };
             Loaded += OnLoaded;
             Closing += OnClosing;
             LocationChanged += OnLocationChanged;
+            SizeChanged += OnSizeChanged;
 
             // The per-second countdown is the only thing in the app that needs one, so the service
             // ticks fast exactly while this card is on screen.
             IsVisibleChanged += (_, _) => PrayerService.Instance.SetDisplayActive(IsVisible);
+
+            // A monitor unplugged or rearranged while the card sits on it would otherwise strand
+            // it off-screen until the next restart. Raised off the UI thread.
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         }
+
+        private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+            => Dispatcher.BeginInvoke(EnsureOnScreen, DispatcherPriority.Background);
 
         // ── Lifetime ───────────────────────────────────────────────────────────
 
@@ -83,6 +97,7 @@ namespace GoPray
                 PrayerService.Instance.Ticked += OnTick;
             }
 
+            ApplyPalette();
             OnDataChanged();
             OnTick(PrayerService.Instance.Snapshot);
         }
@@ -102,6 +117,7 @@ namespace GoPray
         {
             _appExiting = true;
             _topmostReassert.Stop();
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
             // The position save is debounced by 600ms. Quitting inside that window — exactly what
             // "drag the widget somewhere, then quit" does — used to drop the move.
@@ -113,10 +129,21 @@ namespace GoPray
         {
             AppearanceService.Register(this);
             UpdatePinVisual();
+            ApplyPalette();
+        }
 
-            // The countdown brush was resolved from the old dictionary and cached on the element,
-            // so it has to be re-resolved even though the imminent state has not moved.
-            SetImminent(PrayerService.IsImminent(PrayerService.Instance.Snapshot.Remaining), force: true);
+        /// <summary>The countdown's colour, shared with the full view's next-prayer row.</summary>
+        private Brush _goldBrush = Brushes.Goldenrod;
+
+        private void ApplyPalette()
+        {
+            _goldBrush = AppearanceService.GoldBrush;
+
+            // The countdown brush is cached on the element, so it has to be re-resolved even
+            // though the imminent state has not moved.
+            var snapshot = PrayerService.Instance.Snapshot;
+            SetImminent(PrayerService.IsImminent(
+                snapshot.AwaitingIqamah ? snapshot.IqamahRemaining : snapshot.Remaining), force: true);
         }
 
         private void OnLanguageChanged()
@@ -149,8 +176,12 @@ namespace GoPray
 
             CompactRoot.Opacity = 0;
             Show();
+            WindowInterop.RefreshFrameActive(this);
             PlayEntry();
             SyncPinState();
+
+            // Queued behind ApplySizing's first-measure pass, so it checks the settled size.
+            Dispatcher.BeginInvoke(EnsureOnScreen, DispatcherPriority.Loaded);
         }
 
         public void HideCard()
@@ -184,6 +215,9 @@ namespace GoPray
 
             _closing = false;
             Hide();
+
+            // Nothing to keep on top while hidden; ShowCard restarts it through SyncPinState.
+            _topmostReassert.Stop();
         }
 
         private void PlayEntry()
@@ -246,6 +280,18 @@ namespace GoPray
             double left = settings.WidgetLeft ?? work.Right - width - EdgeMargin;
             double top = settings.WidgetTop ?? work.Bottom - height - EdgeMargin;
 
+            // The saved position is the top-left of the card as it was then. If it comes back a
+            // different size — a layout or text-size change, or an update that redrew it — keep
+            // the corner it was parked in rather than its top-left, exactly as a live resize does.
+            // Without this a bottom-right card drifted off its corner on every such change.
+            if (settings is { WidgetLeft: not null, WidgetWidth: { } savedWidth, WidgetHeight: { } savedHeight }
+                && width > 0 && height > 0)
+            {
+                var screen = WindowInterop.MonitorAround(this, new Rect(left, top, savedWidth, savedHeight));
+                if (left + savedWidth / 2 > screen.Left + screen.Width / 2) left -= width - savedWidth;
+                if (top + savedHeight / 2 > screen.Top + screen.Height / 2) top -= height - savedHeight;
+            }
+
             // A monitor may have been unplugged since the position was saved.
             Left = Ui.Clamp(left, SystemParameters.VirtualScreenLeft,
                 SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - width);
@@ -279,12 +325,65 @@ namespace GoPray
         private void SavePosition()
         {
             var settings = PrayerService.Instance.Settings;
-            if (Math.Abs((settings.WidgetLeft ?? double.MinValue) - Left) < 0.5 &&
-                Math.Abs((settings.WidgetTop ?? double.MinValue) - Top) < 0.5) return;
+            var (width, height) = CardSize();
+
+            if (Same(settings.WidgetLeft, Left) && Same(settings.WidgetTop, Top)
+                && Same(settings.WidgetWidth, width) && Same(settings.WidgetHeight, height)) return;
 
             settings.WidgetLeft = Left;
             settings.WidgetTop = Top;
+            if (width > 0 && height > 0)
+            {
+                settings.WidgetWidth = width;
+                settings.WidgetHeight = height;
+            }
             SettingsService.Save(settings);
+
+            static bool Same(double? saved, double now) => Math.Abs((saved ?? double.MinValue) - now) < 0.5;
+        }
+
+        /// <summary>
+        /// Pulls the card back onto the monitor nearest to it. <see cref="RestorePosition"/> only
+        /// clamps to the virtual desktop's bounding box, which with two differently sized or
+        /// offset screens includes dead corners that belong to no monitor at all. Clamped to the
+        /// whole monitor rather than its work area, so a card parked over the taskbar stays put.
+        /// </summary>
+        private void EnsureOnScreen()
+        {
+            if (!IsVisible || _closing) return;
+
+            var (width, height) = CardSize();
+            if (width <= 0 || height <= 0) return;
+
+            var screen = WindowInterop.MonitorAround(this, new Rect(Left, Top, width, height));
+            double left = Ui.Clamp(Left, screen.Left, screen.Right - width);
+            double top = Ui.Clamp(Top, screen.Top, screen.Bottom - height);
+
+            if (Math.Abs(left - Left) >= 0.5) Left = left;
+            if (Math.Abs(top - Top) >= 0.5) Top = top;
+        }
+
+        /// <summary>
+        /// Grows and shrinks from the corner the card is parked in. A window resizes from its
+        /// top-left, so switching to Large text pushed a bottom-right card off the screen and
+        /// switching to Small left it floating short of the corner. Anchoring to the nearer edges
+        /// keeps a corner card in its corner.
+        /// </summary>
+        private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateBounds();
+
+            // The first measurement grows from nothing, and that is placement, not a resize.
+            if (!IsVisible || _closing || e.PreviousSize.Width <= 0 || e.PreviousSize.Height <= 0) return;
+
+            var screen = WindowInterop.MonitorAround(this, new Rect(Left, Top, e.PreviousSize.Width, e.PreviousSize.Height));
+            double centreX = Left + e.PreviousSize.Width / 2;
+            double centreY = Top + e.PreviousSize.Height / 2;
+
+            if (centreX > screen.Left + screen.Width / 2) Left -= e.NewSize.Width - e.PreviousSize.Width;
+            if (centreY > screen.Top + screen.Height / 2) Top -= e.NewSize.Height - e.PreviousSize.Height;
+
+            EnsureOnScreen();
         }
 
         private void OnLocationChanged(object? sender, EventArgs e)
@@ -304,17 +403,39 @@ namespace GoPray
             MenuPin.IsChecked = pinned;
             UpdatePinVisual();
 
-            if (pinned)
+            if (pinned && IsVisible)
             {
-                WindowInterop.SetTopmost(this, true);
+                _yielding = false;
+                ReassertTopmost();
                 _topmostReassert.Start();
             }
             else
             {
                 _topmostReassert.Stop();
+                _yielding = false;
                 WindowInterop.SetTopmost(this, false);
                 if (IsVisible) WindowInterop.RaiseWithoutActivating(this);
             }
+        }
+
+        /// <summary>
+        /// Keeps a pinned card on top — except over a full-screen video, game or slideshow, where
+        /// reclaiming the top slot every two seconds would put a countdown in the middle of the
+        /// film. The adhan overlay still appears when a prayer arrives; only the card stands aside,
+        /// and it comes straight back once the full-screen app is gone.
+        /// </summary>
+        private void ReassertTopmost()
+        {
+            if (WindowInterop.IsFullScreenAppActive())
+            {
+                if (_yielding) return;
+                _yielding = true;
+                WindowInterop.SendToBack(this);
+                return;
+            }
+
+            _yielding = false;
+            WindowInterop.SetTopmost(this, true);
         }
 
         private void Pin_Click(object sender, RoutedEventArgs e) => TogglePin();
@@ -380,7 +501,7 @@ namespace GoPray
 
         /// <summary>
         /// What the card shows: which lines, which extras, and how large. Colour is not in here —
-        /// every brush comes from WPF-UI's theme, which follows Windows.
+        /// that is <see cref="ApplyPalette"/>, which follows the Windows light/dark setting.
         /// </summary>
         private void ApplyAppearance(AppSettings settings)
         {
@@ -388,17 +509,14 @@ namespace GoPray
             bool compact = settings.WidgetLayout == "Compact";
 
             LabelStack.Visibility = countdownOnly ? Visibility.Collapsed : Visibility.Visible;
-            LabelColumn.Width = countdownOnly ? new GridLength(0) : new GridLength(104);
-            SubLine.Visibility = compact || countdownOnly ? Visibility.Collapsed : Visibility.Visible;
+            LabelColumn.Width = countdownOnly ? new GridLength(0) : new GridLength(96);
+            SubLineRow.Visibility = compact || countdownOnly ? Visibility.Collapsed : Visibility.Visible;
 
             Actions.Visibility = settings.WidgetShowActions ? Visibility.Visible : Visibility.Collapsed;
-            Progress.Visibility = settings.WidgetShowProgress && !countdownOnly
-                ? Visibility.Visible
-                : Visibility.Collapsed;
 
             MainRow.Margin = countdownOnly
-                ? new Thickness(12, 8, settings.WidgetShowActions ? 6 : 12, 8)
-                : new Thickness(12, 8, 6, settings.WidgetShowProgress ? 0 : 8);
+                ? new Thickness(12, 7, settings.WidgetShowActions ? 6 : 12, 7)
+                : new Thickness(12, 8, 6, 8);
 
             double scale = settings.WidgetScale();
             ContentScale.ScaleX = ContentScale.ScaleY = scale;
@@ -409,8 +527,9 @@ namespace GoPray
         private void OnDataChanged()
         {
             var service = PrayerService.Instance;
+            var caveat = Caveat(service);
 
-            CompactRoot.ToolTip = service.Status switch
+            var tooltip = service.Status switch
             {
                 DataStatus.Live or DataStatus.Cached =>
                     $"{service.Settings.LocationLabel()} · {service.Timetable?.ProviderName}",
@@ -418,7 +537,33 @@ namespace GoPray
                 _ => Localization.T("S_TooltipLoading")
             };
 
+            CompactRoot.ToolTip = caveat.Length > 0 ? $"{tooltip}\n{caveat}" : tooltip;
+            StatusIcon.Visibility = caveat.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
             UpdateSubLine(service);
+        }
+
+        /// <summary>How long saved times may go unconfirmed before the card says so.</summary>
+        private static readonly TimeSpan StaleAfter = TimeSpan.FromDays(1);
+
+        /// <summary>
+        /// Why the times on screen deserve a second look, or "". Two cases: a mosque is chosen but
+        /// what is showing was calculated, because the mosque could not be reached — the times can
+        /// be minutes off its own; or nothing has refreshed for a day. Saved times from the last
+        /// hours are the mosque's real times, so a single failed refresh is not worth a warning.
+        /// </summary>
+        private static string Caveat(PrayerService service)
+        {
+            var timetable = service.Timetable;
+            if (timetable == null || service.Status is DataStatus.Loading or DataStatus.Unavailable) return "";
+
+            if (service.Settings.HasMosque && timetable.ProviderName != "Mawaqit")
+                return Localization.T("S_TooltipCalculated", service.Settings.LocationLabel());
+
+            if (service.Status == DataStatus.Cached && DateTime.Now - timetable.FetchedAt > StaleAfter)
+                return Localization.T("S_TooltipStale");
+
+            return "";
         }
 
         private void OnTick(PrayerSnapshot snapshot)
@@ -430,11 +575,20 @@ namespace GoPray
                 Ui.SetText(ref _lastName, "—", t => PrayerName.Text = t);
                 Ui.SetText(ref _lastCountdown, "--:--", t => Countdown.Text = t);
 
-                // Without these the card kept the previous location's time under the new
-                // location's name, and the progress bar stayed frozen at its last fill, while the
+                // Without this the card kept the previous location's colour state while the
                 // replacement timetable was still being fetched.
                 SetImminent(false);
-                UpdateProgress(0);
+            }
+            else if (snapshot.AwaitingIqamah)
+            {
+                // Between the adhan and the congregation, the iqamah is what the user is waiting
+                // for; the next adhan is usually an hour or more away and comes back right after.
+                Ui.SetText(ref _lastName, Localization.T("S_IqamahOf", Localization.Prayer(snapshot.IqamahPrayer)),
+                    t => PrayerName.Text = t);
+                Ui.SetText(ref _lastCountdown, PrayerService.FormatCountdown(snapshot.IqamahRemaining),
+                    t => Countdown.Text = t);
+
+                SetImminent(PrayerService.IsImminent(snapshot.IqamahRemaining));
             }
             else
             {
@@ -443,7 +597,6 @@ namespace GoPray
                     t => Countdown.Text = t);
 
                 SetImminent(PrayerService.IsImminent(snapshot.Remaining));
-                UpdateProgress(snapshot.Progress);
             }
 
             UpdateSubLine(service, snapshot);
@@ -457,8 +610,7 @@ namespace GoPray
             if (imminent == _imminent && !force) return;
             _imminent = imminent;
 
-            Countdown.Foreground = Ui.Theme(this,
-                imminent ? "SystemFillColorCriticalBrush" : "AccentTextFillColorPrimaryBrush");
+            Countdown.Foreground = imminent ? Ui.Theme(this, "SystemFillColorCriticalBrush") : _goldBrush;
         }
 
         private void UpdateSubLine(PrayerService service, PrayerSnapshot? snapshot = null)
@@ -472,6 +624,12 @@ namespace GoPray
                     ? Localization.T("S_Loading")
                     : Localization.T("S_CantReach", PrayerService.ProviderLabel());
             }
+            else if (snapshot.AwaitingIqamah)
+            {
+                // "Iqamah 12:18" — the existing timetable string, so both views read the same.
+                text = Localization.T("S_Iqamah",
+                    PrayerService.FormatClock(snapshot.IqamahTimeRaw, service.Settings.Is24Hour));
+            }
             else
             {
                 var clock = PrayerService.FormatClock(snapshot.NextTimeRaw, service.Settings.Is24Hour);
@@ -480,7 +638,5 @@ namespace GoPray
 
             Ui.SetText(ref _lastSubLine, text, t => SubLine.Text = t);
         }
-
-        private void UpdateProgress(double progress) => Progress.Value = Math.Clamp(progress, 0, 1);
     }
 }

@@ -33,10 +33,23 @@ namespace GoPray
         private readonly bool _animate;
 
         private int _particleCount;
-        private bool _showingPhrase;
         private bool _dismissing;
         private DateTime _adhanStartedAt;
-        private Brush _particleBrush = Brushes.Gray;
+
+        /// <summary>The overlay's light. Always the dark-theme gold: it is drawn on its own black
+        /// halo, whatever Windows' theme is.</summary>
+        private static readonly Brush Gold = CreateGold();
+
+        private static Brush CreateGold()
+        {
+            var brush = new SolidColorBrush(AppearanceService.GoldOnDark);
+            brush.Freeze();
+            return brush;
+        }
+
+        /// <summary>The lines that take turns under the prayer; the iqamah joins only when published.</summary>
+        private readonly System.Collections.Generic.List<TextBlock> _phrases = new();
+        private int _phraseIndex;
 
         private readonly DispatcherTimer _leadIn = new() { Interval = TimeSpan.FromSeconds(1) };
         private readonly string _prayerKey;
@@ -60,9 +73,24 @@ namespace GoPray
             PrayerNameText.Text = Localization.Prayer(prayerName);
             TimeLine.Text = displayTime;
 
-            // A lead-in only makes sense with animation; without it the numbers would snap in and
-            // out and read as a glitch rather than a countdown.
-            _leadInRemaining = _animate ? Math.Max(0, leadInSeconds) : 0;
+            // In Arabic the name above is already Arabic; the line would only repeat it.
+            ArabicNameText.Text = Localization.Current == "ar" ? "" : Localization.PrayerArabic(prayerName);
+            if (ArabicNameText.Text.Length == 0) ArabicNameText.Visibility = Visibility.Collapsed;
+
+            _phrases.Add(MessageLine);
+            _phrases.Add(PhraseLine);
+
+            var settings = PrayerService.Instance.Settings;
+            var iqamah = settings.ShowIqamah ? PrayerService.Instance.Today?.IqamahFor(prayerName) ?? "" : "";
+            if (iqamah.Length > 0)
+            {
+                IqamahLine.Text = Localization.T("S_Iqamah", PrayerService.FormatClock(iqamah, settings.Is24Hour));
+                _phrases.Add(IqamahLine);
+            }
+
+            // Kept with animation off too. Skipping it there started the adhan the moment the
+            // lead-in opened the overlay — five seconds before the prayer.
+            _leadInRemaining = Math.Max(0, leadInSeconds);
 
             _particleSpawner.Tick += (_, _) => SpawnParticle();
             _phraseCycle.Tick += (_, _) => CyclePhrase();
@@ -136,7 +164,8 @@ namespace GoPray
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            _particleBrush = TryFindResource("AccentTextFillColorPrimaryBrush") as Brush ?? Brushes.Gray;
+            foreach (var ring in new[] { Ring1, Ring2, Ring3, BeatRing, FlashRing }) ring.Stroke = Gold;
+            foreach (var line in new[] { MessageLine, PhraseLine, IqamahLine, ArabicNameText }) line.Foreground = Gold;
 
             if (_leadInRemaining > 0) BeginLeadIn();
             else BeginReminder();
@@ -177,11 +206,60 @@ namespace GoPray
             if (_leadInRemaining > 0) { ShowLeadInNumber(); return; }
 
             _leadIn.Stop();
+
+            // Zero: the numeral swells and dissolves into a burst of light, and the prayer forms
+            // out of it — one motion rather than a number leaving and a name arriving.
+            if (_animate)
+            {
+                var swell = new DoubleAnimation(LeadInScale.ScaleX, 1.6, TimeSpan.FromMilliseconds(260))
+                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+                LeadInScale.BeginAnimation(ScaleTransform.ScaleXProperty, swell);
+                LeadInScale.BeginAnimation(ScaleTransform.ScaleYProperty, swell);
+                Flash();
+            }
+
             LeadInText.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(LeadInText.Opacity, 0, TimeSpan.FromMilliseconds(220)));
 
             MainContent.Visibility = Visibility.Visible;
             BeginReminder();
+        }
+
+        /// <summary>One gold pulse out of the numeral, on the beat of each second.</summary>
+        private void Beat()
+        {
+            if (!_animate) return;
+
+            var grow = new DoubleAnimation(0.7, 1.9, TimeSpan.FromMilliseconds(900))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            BeatScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            BeatScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+
+            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
+            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
+            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.55, KeyTime.FromPercent(0.12)));
+            fade.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            BeatRing.BeginAnimation(OpacityProperty, fade);
+        }
+
+        /// <summary>The burst at zero: a bright ring thrown wide, and the halo lit up behind it.</summary>
+        private void Flash()
+        {
+            var grow = new DoubleAnimation(0.4, 6, TimeSpan.FromMilliseconds(900))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            FlashScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            FlashScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+
+            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
+            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, KeyTime.FromPercent(0)));
+            fade.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1),
+                new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            FlashRing.BeginAnimation(OpacityProperty, fade);
+
+            // A thicker ring that thins as it travels reads as a shockwave rather than an outline.
+            FlashRing.BeginAnimation(Shape.StrokeThicknessProperty,
+                new DoubleAnimation(4, 0.6, TimeSpan.FromMilliseconds(900)));
         }
 
         /// <summary>One numeral: fades up quickly, drifts down over the second, never fully out
@@ -201,6 +279,8 @@ namespace GoPray
             { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
             LeadInScale.BeginAnimation(ScaleTransform.ScaleXProperty, settle);
             LeadInScale.BeginAnimation(ScaleTransform.ScaleYProperty, settle);
+
+            Beat();
         }
 
         /// <summary>The reminder proper: entrance, adhan, ambient motion.</summary>
@@ -225,7 +305,9 @@ namespace GoPray
         {
             var settings = PrayerService.Instance.Settings;
 
-            if (!settings.AdhanEnabled)
+            // The per-prayer sound switch as well as the global one. Checking only AdhanEnabled
+            // played the adhan here for prayers the user had set to silent.
+            if (!settings.ShouldPlayAdhan(_prayerKey))
             {
                 StartSafetyTimeout(SilentDuration);
                 return;
@@ -272,8 +354,19 @@ namespace GoPray
                 Root.Opacity = 1;
                 RootScale.ScaleX = RootScale.ScaleY = 1;
                 NameScale.ScaleX = NameScale.ScaleY = 1;
+                ArabicNameText.Opacity = 1;
                 return;
             }
+
+            // The Arabic name rises in a beat behind the English one.
+            var arabicIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(500)) { BeginTime = TimeSpan.FromMilliseconds(260) };
+            ArabicNameText.BeginAnimation(OpacityProperty, arabicIn);
+            ArabicShift.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(600))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(260),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                });
 
             // From wherever the layer already is: after a lead-in it is fully visible, and
             // restarting from zero would blink the whole reminder out and back at the exact
@@ -383,7 +476,7 @@ namespace GoPray
             {
                 Width = size,
                 Height = size,
-                Fill = _particleBrush,
+                Fill = Gold,
                 Opacity = 0
             };
 
@@ -424,15 +517,16 @@ namespace GoPray
             particle.BeginAnimation(OpacityProperty, glow);
         }
 
+        /// <summary>Crossfades to the next line in turn.</summary>
         private void CyclePhrase()
         {
-            _showingPhrase = !_showingPhrase;
             var duration = TimeSpan.FromMilliseconds(600);
+            var outgoing = _phrases[_phraseIndex];
+            _phraseIndex = (_phraseIndex + 1) % _phrases.Count;
+            var incoming = _phrases[_phraseIndex];
 
-            PhraseLine.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(_showingPhrase ? 1 : 0, duration));
-            MessageLine.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(_showingPhrase ? 0 : 1, duration));
+            outgoing.BeginAnimation(OpacityProperty, new DoubleAnimation(0, duration));
+            incoming.BeginAnimation(OpacityProperty, new DoubleAnimation(1, duration));
         }
     }
 }

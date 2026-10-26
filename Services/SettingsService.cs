@@ -70,13 +70,15 @@ namespace GoPray.Services
             if (!Enum.IsDefined(typeof(ApiProvider), s.Provider)) s.Provider = ApiProvider.Aladhan;
             if (!Enum.IsDefined(typeof(CalculationMethod), s.Method)) s.Method = CalculationMethod.MuslimWorldLeague;
             s.AdhanVolume = Math.Clamp(s.AdhanVolume, 0, 1);
+            if (!AppSettings.ReminderChoices.Contains(s.ReminderMinutesBefore)) s.ReminderMinutesBefore = 0;
             if (string.IsNullOrWhiteSpace(s.City)) s.City = "Sousse";
             if (string.IsNullOrWhiteSpace(s.Country)) s.Country = "Tunisia";
-            if (s.Provider == ApiProvider.Mawaqit && string.IsNullOrEmpty(s.MawaqitMosqueUuid))
+            // The slug is the only thing a mosque timetable can be fetched by now; a mosque saved
+            // by uuid alone has no page to read and has to be picked again.
+            if (s.Provider == ApiProvider.Mawaqit && string.IsNullOrEmpty(s.MawaqitMosqueSlug))
                 s.Provider = ApiProvider.Aladhan;
             if (!new[] { "Full", "Compact", "Countdown" }.Contains(s.WidgetLayout)) s.WidgetLayout = "Full";
             if (!new[] { "Small", "Default", "Large" }.Contains(s.WidgetTextSize)) s.WidgetTextSize = "Default";
-            if (s.WidgetLayout == "Countdown") s.WidgetShowProgress = false;
             if (!new[] { "never", "hinted", "dismissed" }.Contains(s.SupportPrompt)) s.SupportPrompt = "never";
 
             // AllowNamedFloatingPointLiterals lets NaN/Infinity round-trip through the file. A
@@ -85,6 +87,8 @@ namespace GoPray.Services
             // exactly like "never placed yet".
             s.WidgetLeft = Finite(s.WidgetLeft);
             s.WidgetTop = Finite(s.WidgetTop);
+            s.WidgetWidth = Finite(s.WidgetWidth) is > 0 and var w ? w : null;
+            s.WidgetHeight = Finite(s.WidgetHeight) is > 0 and var h ? h : null;
             s.MainLeft = Finite(s.MainLeft);
             s.MainTop = Finite(s.MainTop);
 

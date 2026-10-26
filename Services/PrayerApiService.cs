@@ -19,12 +19,12 @@ namespace GoPray.Services
         /// <summary>Returns null when no provider could be reached; the caller keeps its cache.</summary>
         public static async Task<GoPrayTimetable?> FetchTimetableAsync(AppSettings settings)
         {
-            if (settings.Provider == ApiProvider.Mawaqit && !string.IsNullOrEmpty(settings.MawaqitMosqueUuid))
+            if (settings.HasMosque)
             {
                 try
                 {
                     return await MawaqitService.FetchTimetableAsync(
-                        settings.MawaqitMosqueUuid, settings.MawaqitMosqueName, settings.MawaqitMosqueSlug);
+                        settings.MawaqitMosqueSlug, settings.MawaqitMosqueName);
                 }
                 catch (Exception ex) { App.LogError(ex); }
             }

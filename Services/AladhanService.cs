@@ -106,7 +106,14 @@ namespace GoPray.Services
                 Date = Read(date, "readable")
             };
 
-            return result.IsUsable() ? result : null;
+            if (!result.IsUsable()) return null;
+
+            // Times are in the place's zone ("05:12 (CET)"); the countdown runs in the PC's.
+            if (entry.TryGetProperty("meta", out var meta)
+                && TimeZones.ForeignZone(Read(meta, "timezone")) is { } zone)
+                TimeZones.ShiftDay(result, zone);
+
+            return result;
         }
 
         private static string Read(JsonElement obj, string name)

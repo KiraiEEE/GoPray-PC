@@ -65,6 +65,7 @@ namespace GoPray
             var service = PrayerService.Instance;
             service.PrayerDue += OnPrayerDue;
             service.PrayerApproaching += OnPrayerApproaching;
+            service.PrayerReminder += OnPrayerReminder;
             service.Ticked += OnTicked;
             service.Start();
 
@@ -459,6 +460,20 @@ namespace GoPray
             // The overlay is its own on-screen alert; only fall back to a toast without it.
             if (settings.NotificationsEnabled && !settings.AdhanOverlayEnabled)
                 ShowBalloon(Localization.T("S_TimeFor", Localization.Prayer(prayer)), display);
+        }
+
+        /// <summary>
+        /// The heads-up a few minutes out. Always a quiet notification — never the overlay or the
+        /// adhan, which belong to the prayer time itself. Its own setting is the opt-in, so it does
+        /// not also wait on the "Windows notification" switch, which only covers the overlay-off case.
+        /// </summary>
+        private void OnPrayerReminder(string prayer, string time, int minutes)
+        {
+            var settings = PrayerService.Instance.Settings;
+            if (!settings.AlertFor(prayer).Enabled) return;
+
+            ShowBalloon(Localization.T("S_PrayerInMinutes", Localization.Prayer(prayer), minutes),
+                PrayerService.FormatClock(time, settings.Is24Hour));
         }
 
         /// <summary>Runs the real reminder on demand so the user can see what they configured.</summary>

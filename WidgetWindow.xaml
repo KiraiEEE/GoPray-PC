@@ -77,59 +77,69 @@
             <Grid.LayoutTransform>
                 <ScaleTransform x:Name="ContentScale"/>
             </Grid.LayoutTransform>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <Grid x:Name="MainRow" Margin="12,8,6,0">
+            <Grid x:Name="MainRow" Margin="12,8,6,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="LabelColumn" Width="104"/>
-                    <ColumnDefinition Width="86"/>
+                    <ColumnDefinition x:Name="LabelColumn" Width="96"/>
+                    <!-- Fixed, so "-1:23:45" turning into "-59:59" does not resize the window. -->
+                    <ColumnDefinition Width="62"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel x:Name="LabelStack" VerticalAlignment="Center">
-                    <ui:TextBlock x:Name="PrayerName" Text="—" FontTypography="BodyStrong"
-                                  TextTrimming="CharacterEllipsis"/>
-                    <ui:TextBlock x:Name="SubLine" Text="{DynamicResource S_Loading}"
-                                  FontTypography="Caption" Appearance="Secondary"
-                                  Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="PrayerName" Text="—"
+                               FontSize="13" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"/>
+
+                    <!-- A grid rather than a horizontal StackPanel: the panel would hand the text
+                         infinite width and the ellipsis would never kick in. -->
+
+                    <Grid x:Name="SubLineRow" Margin="0,1,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Shown only when the times on screen are not fresh from the mosque. -->
+                        <ui:SymbolIcon x:Name="StatusIcon" Symbol="CloudOff24" FontSize="10"
+                                       Margin="0,0,3,0" VerticalAlignment="Center"
+                                       Visibility="Collapsed"
+                                       Foreground="{DynamicResource SystemFillColorCautionBrush}"/>
+
+                        <TextBlock x:Name="SubLine" Grid.Column="1" Text="{DynamicResource S_Loading}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </Grid>
                 </StackPanel>
 
                 <!-- Left-to-right regardless of language: "-1:23:45" is a numeric run and
                      mirroring it puts the sign and the seconds on the wrong ends. -->
                 <TextBlock x:Name="Countdown" Grid.Column="1" Text="--:--"
-                           FontSize="15" FontWeight="SemiBold"
+                           FontSize="14" FontWeight="SemiBold"
                            VerticalAlignment="Center" HorizontalAlignment="Right"
-                           Margin="6,0,6,0"
+                           Margin="4,0,4,0"
                            FlowDirection="{DynamicResource S_NumericFlow}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                           Typography.NumeralAlignment="Tabular"/>
 
                 <StackPanel x:Name="Actions" Grid.Column="2"
                             Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.7">
                     <ui:Button x:Name="PinButton" Appearance="Transparent" BorderThickness="0"
-                               CornerRadius="16" Padding="5"
+                               CornerRadius="12" Padding="4" MinWidth="0" MinHeight="0"
                                Click="Pin_Click" ToolTip="{DynamicResource S_KeepAbove}">
                         <ui:Button.Icon>
-                            <ui:SymbolIcon x:Name="PinIcon" Symbol="Pin24" FontSize="14"/>
+                            <ui:SymbolIcon x:Name="PinIcon" Symbol="Pin24" FontSize="12"/>
                         </ui:Button.Icon>
                     </ui:Button>
 
                     <ui:Button Appearance="Transparent" BorderThickness="0"
-                               CornerRadius="16" Padding="5"
+                               CornerRadius="12" Padding="4" MinWidth="0" MinHeight="0"
                                Click="Expand_Click" ToolTip="{DynamicResource S_Open}">
                         <ui:Button.Icon>
-                            <ui:SymbolIcon Symbol="ChevronUp24" FontSize="15"/>
+                            <ui:SymbolIcon Symbol="ChevronUp24" FontSize="12"/>
                         </ui:Button.Icon>
                     </ui:Button>
                 </StackPanel>
             </Grid>
-
-            <!-- How much of the gap between the last prayer and the next has elapsed -->
-            <ProgressBar x:Name="Progress" Grid.Row="1" Margin="12,6,12,8"
-                         Minimum="0" Maximum="1" Value="0"/>
         </Grid>
     </Grid>
 </ui:FluentWindow>

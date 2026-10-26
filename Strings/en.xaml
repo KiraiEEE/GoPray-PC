@@ -49,6 +49,7 @@
     <sys:String x:Key="S_WaitMinutes">in {0} min</sys:String>
     <sys:String x:Key="S_WaitHours">in {0} h {1:D2}</sys:String>
     <sys:String x:Key="S_Iqamah">Iqamah {0}</sys:String>
+    <sys:String x:Key="S_IqamahOf">{0} iqamah</sys:String>
 
     <!-- Clock markers. Kept next to the widget strings because FormatClock builds
          the time from them. -->
@@ -73,6 +74,8 @@
     <!-- ── Today ───────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_TooltipLoading">Loading prayer times…</sys:String>
     <sys:String x:Key="S_TooltipNoTimes">No prayer times — can't reach the timetable</sys:String>
+    <sys:String x:Key="S_TooltipCalculated">Can't reach {0} — showing calculated times, which may differ by a few minutes</sys:String>
+    <sys:String x:Key="S_TooltipStale">Couldn't refresh for over a day — showing saved times</sys:String>
     <sys:String x:Key="S_NoTimesTitle">No times available</sys:String>
     <sys:String x:Key="S_NoTimesMessage">GoPray couldn't reach {0} and has nothing stored for today. It will keep trying.</sys:String>
     <sys:String x:Key="S_DiscordOn">Discord presence is on — click to turn off</sys:String>
@@ -88,7 +91,7 @@
     <sys:String x:Key="S_SecAboutTip">About GoPray</sys:String>
 
     <!-- ── Settings: location ──────────────────────────────────────────────── -->
-    <sys:String x:Key="S_ChangeLocation">Change to another mosque or city</sys:String>
+    <sys:String x:Key="S_ChangeLocation">Search a mosque or city</sys:String>
     <sys:String x:Key="S_PublishedByMosque">Timetable published by this mosque</sys:String>
     <sys:String x:Key="S_CalculatedFor">Times calculated for {0}, {1}</sys:String>
     <sys:String x:Key="S_CalculationMethod">Calculation method</sys:String>
@@ -105,13 +108,16 @@
     <sys:String x:Key="S_PlayAdhan">Play the adhan</sys:String>
     <sys:String x:Key="S_WindowsNotification">Windows notification</sys:String>
     <sys:String x:Key="S_NotifyHint">Used when the overlay is turned off.</sys:String>
+    <sys:String x:Key="S_RemindBefore">Early reminder (minutes)</sys:String>
+    <sys:String x:Key="S_RemindBeforeDesc">A quiet notification before each prayer, so there's time to get ready.</sys:String>
+    <sys:String x:Key="S_ReminderOff">Off</sys:String>
     <sys:String x:Key="S_Preview">Preview</sys:String>
     <sys:String x:Key="S_EachPrayer">Each prayer</sys:String>
     <sys:String x:Key="S_EachPrayerHint">Left switch alerts you at all; right switch lets it play the adhan.</sys:String>
     <sys:String x:Key="S_AlertOn">Alert</sys:String>
     <sys:String x:Key="S_SoundOn">Sound</sys:String>
     <sys:String x:Key="S_ShowIqamah">Show iqamah times</sys:String>
-    <sys:String x:Key="S_ShowIqamahDesc">When your mosque publishes when the congregation starts, show it beside the adhan time.</sys:String>
+    <sys:String x:Key="S_ShowIqamahDesc">When your mosque publishes when the congregation starts, show it for the upcoming prayer.</sys:String>
 
     <!-- ── Settings: widget ────────────────────────────────────────────────── -->
     <sys:String x:Key="S_ShowOnDesktop">Show on desktop</sys:String>
@@ -124,7 +130,6 @@
     <sys:String x:Key="S_SizeSmall">Small</sys:String>
     <sys:String x:Key="S_SizeDefault">Default</sys:String>
     <sys:String x:Key="S_SizeLarge">Large</sys:String>
-    <sys:String x:Key="S_ProgressBar">Progress bar</sys:String>
     <sys:String x:Key="S_PinExpand">Pin and expand buttons</sys:String>
     <sys:String x:Key="S_PinExpandDesc">With these hidden, pin the widget from here instead.</sys:String>
     <sys:String x:Key="S_OpenAbove">Open the window above the widget</sys:String>
@@ -199,4 +204,5 @@
     <sys:String x:Key="S_TimeToPray">It's time to pray</sys:String>
     <sys:String x:Key="S_AllahuAkbar">Allahu Akbar</sys:String>
     <sys:String x:Key="S_TimeFor">It's time for {0}</sys:String>
+    <sys:String x:Key="S_PrayerInMinutes">{0} in {1} minutes</sys:String>
 </ResourceDictionary>

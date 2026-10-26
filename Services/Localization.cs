@@ -90,6 +90,30 @@ namespace GoPray.Services
         }
 
         /// <summary>Localised prayer name for display; falls back to the canonical English key.</summary>
+        /// <summary>"now", "in 18 min", "in 2 h 05" — a wait in whole minutes, rounded up by the caller.</summary>
+        public static string Wait(int minutes) => minutes switch
+        {
+            <= 1 => T("S_WaitNow"),
+            < 60 => T("S_WaitMinutes", minutes),
+            _ => T("S_WaitHours", minutes / 60, minutes % 60)
+        };
+
+        /// <summary>
+        /// The prayer's Arabic name whatever the interface language — the name every timetable
+        /// board prints, set beside the translated one in the full view.
+        /// </summary>
+        public static string PrayerArabic(string name) => name switch
+        {
+            "Fajr" => "الفجر",
+            "Sunrise" => "الشروق",
+            "Dhuhr" => "الظهر",
+            "Asr" => "العصر",
+            "Maghrib" => "المغرب",
+            "Isha" => "العشاء",
+            "Jumaa" => "الجمعة",
+            _ => ""
+        };
+
         public static string Prayer(string name) =>
             Application.Current?.TryFindResource($"S_Prayer{name}") as string ?? name;
     }

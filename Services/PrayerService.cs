@@ -29,9 +29,18 @@ namespace GoPray.Services
         public string NextTimeRaw { get; init; } = "--:--";
         public TimeSpan Remaining { get; init; }
         public bool NextIsTomorrow { get; init; }
-        /// <summary>0..1 progress from the previous prayer to the next one.</summary>
-        public double Progress { get; init; }
         public bool HasData { get; init; }
+
+        /// <summary>
+        /// Between a prayer's adhan and its iqamah, the prayer whose congregation is still to
+        /// start; "" otherwise. Only set where the mosque publishes iqamah and the user shows it.
+        /// The <c>Next*</c> fields keep describing the next adhan regardless.
+        /// </summary>
+        public string IqamahPrayer { get; init; } = "";
+        public string IqamahTimeRaw { get; init; } = "";
+        public TimeSpan IqamahRemaining { get; init; }
+
+        public bool AwaitingIqamah => IqamahPrayer.Length > 0;
     }
 
     /// <summary>
@@ -72,6 +81,7 @@ namespace GoPray.Services
         private readonly DispatcherTimer _timer = new() { Interval = VisibleTick };
         private readonly HashSet<string> _fired = new();
         private readonly HashSet<string> _announced = new();
+        private readonly HashSet<string> _reminded = new();
         private readonly SemaphoreSlim _fetchGate = new(1, 1);
 
         private DateTime _today = DateTime.MinValue;
@@ -99,6 +109,9 @@ namespace GoPray.Services
         /// Fires at most once per prayer per day, and may be missed if the machine was asleep —
         /// <see cref="PrayerDue"/> is always the authoritative one.</summary>
         public event Action<string, string>? PrayerApproaching;
+        /// <summary><see cref="AppSettings.ReminderMinutesBefore"/> ahead of a prayer, with that
+        /// many minutes. At most once per prayer per day; never fires while the setting is off.</summary>
+        public event Action<string, string, int>? PrayerReminder;
 
         public void Start()
         {
@@ -211,6 +224,14 @@ namespace GoPray.Services
                 // The user may have changed location while this request was in flight.
                 if (key != Settings.LocationKey()) return;
 
+                // Mawaqit unreachable and Aladhan answered instead. That is the right call when
+                // nothing else is on hand — but a cached timetable from the mosque itself is still
+                // the mosque's real times, and replacing it with a calculation (which can be minutes
+                // off its published Dhuhr) would alert at the wrong time under the mosque's name.
+                bool fallback = settings.HasMosque && fresh?.ProviderName != "Mawaqit";
+                if (fallback && Timetable is { CoversToday: true, ProviderName: "Mawaqit" })
+                    fresh = null;
+
                 if (fresh == null || !fresh.CoversToday)
                 {
                     // Nothing reachable. Keep whatever is cached if it still covers today; that is
@@ -266,7 +287,7 @@ namespace GoPray.Services
                 ResetAlerts();
                 Timetable?.Trim();
 
-                // A one-day Mawaqit timetable has just run out; anything deeper simply advances.
+                // A timetable that has just run out; anything deeper simply advances.
                 if (Timetable?.CoversToday != true)
                 {
                     Status = DataStatus.Unavailable;
@@ -289,12 +310,13 @@ namespace GoPray.Services
             ApplyTickInterval();
         }
 
-        /// <summary>Re-arms every prayer for the day. The two sets are always cleared together —
+        /// <summary>Re-arms every prayer for the day. The sets are always cleared together —
         /// an announced-but-never-fired prayer would keep its lead-in suppressed forever.</summary>
         private void ResetAlerts()
         {
             _fired.Clear();
             _announced.Clear();
+            _reminded.Clear();
         }
 
         private void DispatchDuePrayers()
@@ -303,6 +325,7 @@ namespace GoPray.Services
             if (today == null) return;
 
             var now = DateTime.Now;
+            int remindBefore = Settings.ReminderMinutesBefore;
 
             foreach (var (name, time) in today.GetAllForDay())
             {
@@ -311,6 +334,15 @@ namespace GoPray.Services
 
                 var key = $"{now:yyyyMMdd}|{name}";
                 var until = at - now;
+
+                // Same window as the adhan itself, so the idle tick cannot step over it — and a
+                // machine that wakes after the window simply skips a heads-up that is now stale.
+                if (remindBefore > 0)
+                {
+                    var sinceReminder = now - (at - TimeSpan.FromMinutes(remindBefore));
+                    if (sinceReminder >= TimeSpan.Zero && sinceReminder < DueWindow && _reminded.Add(key))
+                        PrayerReminder?.Invoke(name, time, remindBefore);
+                }
 
                 // Lead-in first: the reminder opens a few seconds early and counts the last
                 // seconds down, so the adhan starts against an overlay that is already settled.
@@ -379,16 +411,25 @@ namespace GoPray.Services
                 tomorrow = true;
             }
 
-            // Previous occurrence, wrapping to yesterday's last prayer before Fajr.
-            DateTime previous = upcoming switch
-            {
-                < 0 => schedule[^1].At,
-                0 => schedule[^1].At.AddDays(-1),
-                _ => schedule[upcoming - 1].At
-            };
+            // The prayer that has just been called today, if its congregation has not started yet.
+            // Only today's: before Fajr the previous prayer is yesterday's Isha, long since prayed.
+            string iqamahPrayer = "", iqamahRaw = "";
+            TimeSpan iqamahRemaining = default;
 
-            var span = (next.At - previous).TotalSeconds;
-            var done = (now - previous).TotalSeconds;
+            if (upcoming != 0 && Settings.ShowIqamah && Today is { } day)
+            {
+                var called = upcoming < 0 ? schedule[^1] : schedule[upcoming - 1];
+                var raw = day.IqamahFor(called.Name);
+
+                // Never past the next adhan: a countdown to a congregation that starts after the
+                // following prayer has been called would hide that prayer entirely.
+                if (TryParse(raw, today, out var iqamahAt) && iqamahAt > now && iqamahAt <= next.At)
+                {
+                    iqamahPrayer = called.Name;
+                    iqamahRaw = raw;
+                    iqamahRemaining = iqamahAt - now;
+                }
+            }
 
             Snapshot = new PrayerSnapshot
             {
@@ -398,7 +439,9 @@ namespace GoPray.Services
                 NextTimeRaw = next.Raw,
                 NextIsTomorrow = tomorrow,
                 Remaining = next.At - now,
-                Progress = span > 0 ? Math.Clamp(done / span, 0, 1) : 0
+                IqamahPrayer = iqamahPrayer,
+                IqamahTimeRaw = iqamahRaw,
+                IqamahRemaining = iqamahRemaining
             };
         }
 

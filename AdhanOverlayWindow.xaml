@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="GoPray"
-        Width="380" Height="230"
+        Width="380" Height="256"
         FlowDirection="{DynamicResource S_FlowDirection}"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -25,7 +25,7 @@
         </Grid.RenderTransform>
 
         <!-- Soft halo: gives the text something to sit on without drawing a box. -->
-        <Ellipse x:Name="Halo" Width="330" Height="200"
+        <Ellipse x:Name="Halo" Width="340" Height="226"
                  HorizontalAlignment="Center" VerticalAlignment="Center"
                  RenderTransformOrigin="0.5,0.5">
             <Ellipse.RenderTransform>
@@ -42,22 +42,32 @@
 
         <Canvas x:Name="ParticleCanvas" IsHitTestVisible="False"/>
 
-        <!-- Rings expanding out of the centre, staggered -->
+        <!-- Rings expanding out of the centre, staggered. Gold, set in code: the light of the
+             reminder is the same gold as the widget's countdown and the timetable's next prayer. -->
         <Canvas HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
             <Ellipse x:Name="Ring1" Width="40" Height="40" Canvas.Left="-20" Canvas.Top="-20"
-                     StrokeThickness="1.5" Opacity="0" RenderTransformOrigin="0.5,0.5"
-                     Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}">
+                     StrokeThickness="1.5" Opacity="0" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform><ScaleTransform x:Name="Ring1Scale"/></Ellipse.RenderTransform>
             </Ellipse>
             <Ellipse x:Name="Ring2" Width="40" Height="40" Canvas.Left="-20" Canvas.Top="-20"
-                     StrokeThickness="1.2" Opacity="0" RenderTransformOrigin="0.5,0.5"
-                     Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}">
+                     StrokeThickness="1.2" Opacity="0" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform><ScaleTransform x:Name="Ring2Scale"/></Ellipse.RenderTransform>
             </Ellipse>
             <Ellipse x:Name="Ring3" Width="40" Height="40" Canvas.Left="-20" Canvas.Top="-20"
-                     StrokeThickness="1" Opacity="0" RenderTransformOrigin="0.5,0.5"
-                     Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}">
+                     StrokeThickness="1" Opacity="0" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform><ScaleTransform x:Name="Ring3Scale"/></Ellipse.RenderTransform>
+            </Ellipse>
+
+            <!-- The countdown's heartbeat: one pulse out of the numeral on every second. -->
+            <Ellipse x:Name="BeatRing" Width="96" Height="96" Canvas.Left="-48" Canvas.Top="-48"
+                     StrokeThickness="2" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform><ScaleTransform x:Name="BeatScale"/></Ellipse.RenderTransform>
+            </Ellipse>
+
+            <!-- Zero: the last numeral bursts outward as the prayer arrives. -->
+            <Ellipse x:Name="FlashRing" Width="60" Height="60" Canvas.Left="-30" Canvas.Top="-30"
+                     StrokeThickness="3" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform><ScaleTransform x:Name="FlashScale"/></Ellipse.RenderTransform>
             </Ellipse>
         </Canvas>
 
@@ -86,20 +96,32 @@
                 </TextBlock.RenderTransform>
             </TextBlock>
 
-            <TextBlock x:Name="TimeLine" Text="" FontSize="13" Margin="0,4,0,0"
+            <!-- The Arabic name, rising in just behind the English one. Sakkal Majalla is the
+                 Naskh face Windows ships — the same one the timetable uses. -->
+            <TextBlock x:Name="ArabicNameText" Text="" Opacity="0"
+                       FontFamily="Sakkal Majalla, Segoe UI" FontSize="30"
+                       HorizontalAlignment="Center" Margin="0,-4,0,0" FlowDirection="RightToLeft">
+                <TextBlock.RenderTransform>
+                    <TranslateTransform x:Name="ArabicShift"/>
+                </TextBlock.RenderTransform>
+            </TextBlock>
+
+            <TextBlock x:Name="TimeLine" Text="" FontSize="13" Margin="0,2,0,0"
                        Foreground="#B8FFFFFF" HorizontalAlignment="Center"
                        FlowDirection="{DynamicResource S_NumericFlow}"/>
 
-            <!-- Two lines trading places in the same slot -->
-            <Grid Height="20" Margin="0,10,0,0">
+            <!-- Lines taking turns in the same slot: the call, the takbir, and the iqamah where
+                 the mosque publishes one. -->
+            <Grid x:Name="PhraseSlot" Height="20" Margin="0,8,0,0">
                 <TextBlock x:Name="MessageLine" Text="{DynamicResource S_TimeToPray}" FontSize="13"
                            HorizontalAlignment="Center"
-                           FontFamily="{DynamicResource S_FontFamily}"
-                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                           FontFamily="{DynamicResource S_FontFamily}"/>
                 <TextBlock x:Name="PhraseLine" Text="{DynamicResource S_AllahuAkbar}" FontSize="13" Opacity="0"
                            HorizontalAlignment="Center"
-                           FontFamily="{DynamicResource S_FontFamily}"
-                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                           FontFamily="{DynamicResource S_FontFamily}"/>
+                <TextBlock x:Name="IqamahLine" Text="" FontSize="13" Opacity="0"
+                           HorizontalAlignment="Center"
+                           FontFamily="{DynamicResource S_FontFamily}"/>
             </Grid>
         </StackPanel>
     </Grid>

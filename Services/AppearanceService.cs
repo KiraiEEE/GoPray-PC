@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
@@ -62,6 +63,33 @@ namespace GoPray.Services
                 return value is int light && light == 0 ? ApplicationTheme.Dark : ApplicationTheme.Light;
             }
             catch { return ApplicationTheme.Light; }
+        }
+
+        /// <summary>
+        /// GoPray's one accent of its own: a muted gold, used for the next prayer and the
+        /// countdown — the brass of a mosque timetable board, not Windows blue. Two tunings,
+        /// because one gold cannot be readable on both dark and light Mica; the light one is
+        /// darkened until it holds its contrast. Everything else still follows Windows.
+        /// </summary>
+        public static Color Gold => IsDark ? GoldOnDark : Color.FromRgb(0x8A, 0x66, 0x10);
+
+        /// <summary>The dark-theme gold regardless of theme, for surfaces that are always dark —
+        /// the adhan overlay's light sits on its own black halo.</summary>
+        public static readonly Color GoldOnDark = Color.FromRgb(0xE2, 0xC0, 0x6B);
+
+        /// <summary>The gold as a wash behind the highlighted row.</summary>
+        public static Color GoldWash => Color.FromArgb(IsDark ? (byte)0x1C : (byte)0x18, Gold.R, Gold.G, Gold.B);
+
+        public static Brush GoldBrush => Frozen(Gold);
+        public static Brush GoldWashBrush => Frozen(GoldWash);
+
+        private static bool IsDark => ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
+
+        private static Brush Frozen(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
         }
 
         /// <summary>Gives a window Mica and keeps it in step with the system theme.</summary>

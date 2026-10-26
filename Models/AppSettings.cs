@@ -29,9 +29,14 @@ namespace GoPray.Models
         public string Country { get; set; } = "Tunisia";
         public CalculationMethod Method { get; set; } = CalculationMethod.MuslimWorldLeague;
         public ApiProvider Provider { get; set; } = ApiProvider.Aladhan;
+        /// <summary>Kept for reference only; Mawaqit's map does not always carry it, so the slug is the identity.</summary>
         public string MawaqitMosqueUuid { get; set; } = "";
         public string MawaqitMosqueName { get; set; } = "";
+        /// <summary>The mosque's page on mawaqit.net — what its timetable is fetched by.</summary>
         public string MawaqitMosqueSlug { get; set; } = "";
+
+        [JsonIgnore]
+        public bool HasMosque => Provider == ApiProvider.Mawaqit && !string.IsNullOrEmpty(MawaqitMosqueSlug);
 
         /// <summary>
         /// Coordinates for the chosen place, when it came from somewhere that knows them (a geocoded
@@ -82,12 +87,27 @@ namespace GoPray.Models
         public bool ShouldPlayAdhan(string prayer)
             => AdhanEnabled && AlertFor(prayer).Enabled && AlertFor(prayer).Adhan;
 
-        /// <summary>Show the mosque's iqamah time beside each prayer, where it publishes one.</summary>
+        /// <summary>Show the mosque's iqamah time beside each prayer, where it publishes one — and
+        /// count the widget down to it between the adhan and the congregation.</summary>
         public bool ShowIqamah { get; set; } = true;
+
+        /// <summary>The choices the settings page offers; anything else is normalised to off.</summary>
+        public static readonly int[] ReminderChoices = { 0, 5, 10, 15, 20, 30 };
+
+        /// <summary>
+        /// Minutes before each prayer to send a heads-up notification, so there is time to make
+        /// wudu and get to the mosque. 0 is off — the default, since it is a second notification
+        /// per prayer and nobody should get one they did not ask for.
+        /// </summary>
+        public int ReminderMinutesBefore { get; set; }
 
         // Widget. Null position means "never placed yet" — NaN is not valid JSON.
         public double? WidgetLeft { get; set; }
         public double? WidgetTop { get; set; }
+        /// <summary>The card's size when its position was saved, so a card that comes back a
+        /// different size can keep the corner it was parked in.</summary>
+        public double? WidgetWidth { get; set; }
+        public double? WidgetHeight { get; set; }
         /// <summary>Off by default: the widget only floats above other windows once asked to.</summary>
         public bool WidgetPinned { get; set; } = false;
         public bool WidgetVisible { get; set; } = true;
@@ -102,7 +122,6 @@ namespace GoPray.Models
         // What the widget shows. "Full" shows prayer, time and countdown; "Compact" drops the time
         // line; "Countdown" is the countdown alone. Nothing here changes how it is coloured.
         public string WidgetLayout { get; set; } = "Full";
-        public bool WidgetShowProgress { get; set; } = true;
         public bool WidgetShowActions { get; set; } = true;
         /// <summary>"Small", "Default" or "Large".</summary>
         public string WidgetTextSize { get; set; } = "Default";
@@ -138,13 +157,13 @@ namespace GoPray.Models
         public DateTime? SupporterSince { get; set; }
 
         /// <summary>Identity of the configured source; a change means the cached times no longer apply.</summary>
-        public string LocationKey() => Provider == ApiProvider.Mawaqit && !string.IsNullOrEmpty(MawaqitMosqueUuid)
-            ? $"mawaqit:{MawaqitMosqueUuid}"
+        public string LocationKey() => HasMosque
+            ? $"mawaqit:{MawaqitMosqueSlug}"
             : HasCoordinates
                 ? $"{Provider}:{Latitude:F4},{Longitude:F4}:{(int)Method}"
                 : $"{Provider}:{City}:{Country}:{(int)Method}";
 
-        public string LocationLabel() => Provider == ApiProvider.Mawaqit && !string.IsNullOrEmpty(MawaqitMosqueName)
+        public string LocationLabel() => HasMosque && !string.IsNullOrEmpty(MawaqitMosqueName)
             ? MawaqitMosqueName
             : string.IsNullOrWhiteSpace(City) ? "Unknown" : City;
 

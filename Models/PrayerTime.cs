@@ -76,8 +76,8 @@ namespace GoPray.Models
     /// Everything one fetch produced: today, plus however many days ahead the provider was willing
     /// to publish. Aladhan serves a whole month at a time, so a single successful fetch keeps the
     /// app correct through a month with no network at all — including across midnight, which a
-    /// one-day payload could never survive. Mawaqit's public API only ever describes today, so a
-    /// mosque timetable is a one-entry timetable; nothing here fabricates the days it did not send.
+    /// one-day payload could never survive. A Mawaqit mosque page carries its whole year, so a
+    /// mosque timetable is cut to the same month-ahead depth.
     /// </summary>
     public class GoPrayTimetable
     {

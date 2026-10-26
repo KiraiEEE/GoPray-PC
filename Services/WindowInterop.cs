@@ -76,6 +76,49 @@ namespace GoPray.Services
             catch (Exception ex) { App.LogError(ex); }
         }
 
+        private const int WmNcActivate = 0x0086;
+
+        [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+        private static extern IntPtr DefWindowProc(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        /// <summary>
+        /// Makes the window's frame always render as active. DWM draws Mica only on an active
+        /// window and swaps in a flat solid colour otherwise — and a window that can never be
+        /// activated (<see cref="SetActivatable"/>) is never active, so the widget was a grey slab
+        /// beside the translucent full view. Answering every WM_NCACTIVATE as "active" changes how
+        /// the frame is painted and nothing else: focus and the caret stay where they were.
+        /// Call once the handle exists; <see cref="RefreshFrameActive"/> re-asserts it after a show.
+        /// </summary>
+        public static void KeepFrameActive(Window window)
+        {
+            try
+            {
+                var handle = new WindowInteropHelper(window).Handle;
+                if (handle == IntPtr.Zero) return;
+
+                HwndSource.FromHwnd(handle)?.AddHook(FrameActiveHook);
+                RefreshFrameActive(window);
+            }
+            catch (Exception ex) { App.LogError(ex); }
+        }
+
+        public static void RefreshFrameActive(Window window)
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            if (handle != IntPtr.Zero) SendMessage(handle, WmNcActivate, new IntPtr(1), IntPtr.Zero);
+        }
+
+        private static IntPtr FrameActiveHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg != WmNcActivate || wParam != IntPtr.Zero) return IntPtr.Zero;
+
+            handled = true;
+            return DefWindowProc(hwnd, msg, new IntPtr(1), lParam);
+        }
+
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter,
             int x, int y, int cx, int cy, uint flags);
@@ -127,6 +170,47 @@ namespace GoPray.Services
             catch (Exception ex) { App.LogError(ex); }
         }
 
+        private static readonly IntPtr HwndBottom = new(1);
+
+        /// <summary>
+        /// Drops a window to the bottom of the z-order, clearing topmost on the way. Not
+        /// <see cref="SetTopmost"/>(false): HWND_NOTOPMOST lands the window at the top of the
+        /// normal windows — still over the full-screen app it was meant to get out of the way of.
+        /// </summary>
+        public static void SendToBack(Window window)
+        {
+            try
+            {
+                var handle = new WindowInteropHelper(window).Handle;
+                if (handle == IntPtr.Zero) return;
+
+                SetWindowPos(handle, HwndBottom, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate);
+            }
+            catch (Exception ex) { App.LogError(ex); }
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern int SHQueryUserNotificationState(out int state);
+
+        private const int QunsBusy = 2;               // a full-screen app is in the foreground
+        private const int QunsRunningD3DFullScreen = 3;
+        private const int QunsPresentationMode = 4;
+
+        /// <summary>
+        /// Whether the user is in something full-screen — a video, a game, a slideshow. The shell
+        /// already tracks this to hold back its own notifications, so asking it is both cheaper and
+        /// more accurate than comparing the foreground window against monitor bounds.
+        /// </summary>
+        public static bool IsFullScreenAppActive()
+        {
+            try
+            {
+                return SHQueryUserNotificationState(out var state) == 0
+                       && state is QunsBusy or QunsRunningD3DFullScreen or QunsPresentationMode;
+            }
+            catch { return false; }
+        }
+
         private const uint MonitorDefaultToNearest = 0x00000002;
 
         [DllImport("user32.dll")]
@@ -161,6 +245,17 @@ namespace GoPray.Services
         /// <param name="reference">Window whose DPI the coordinates are expressed in.</param>
         /// <param name="target">Rectangle of interest, in <paramref name="reference"/>'s units.</param>
         public static Rect WorkAreaAround(Window reference, Rect target)
+            => AreaAround(reference, target, workArea: true);
+
+        /// <summary>
+        /// The whole monitor containing <paramref name="target"/>, taskbar included — for keeping a
+        /// window on a real screen without forbidding it from sitting over the taskbar, which is
+        /// exactly where some people park the widget.
+        /// </summary>
+        public static Rect MonitorAround(Window reference, Rect target)
+            => AreaAround(reference, target, workArea: false);
+
+        private static Rect AreaAround(Window reference, Rect target, bool workArea)
         {
             try
             {
@@ -185,8 +280,9 @@ namespace GoPray.Services
                 var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
                 if (!GetMonitorInfoW(monitor, ref info)) return SystemParameters.WorkArea;
 
-                var topLeft = fromDev.Transform(new Point(info.Work.Left, info.Work.Top));
-                var bottomRight = fromDev.Transform(new Point(info.Work.Right, info.Work.Bottom));
+                var bounds = workArea ? info.Work : info.Monitor;
+                var topLeft = fromDev.Transform(new Point(bounds.Left, bounds.Top));
+                var bottomRight = fromDev.Transform(new Point(bounds.Right, bounds.Bottom));
 
                 var area = new Rect(topLeft, bottomRight);
                 return area.Width > 0 && area.Height > 0 ? area : SystemParameters.WorkArea;

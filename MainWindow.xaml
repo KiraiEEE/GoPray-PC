@@ -16,7 +16,8 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:local="clr-namespace:GoPray"
         Title="GoPray"
-        Width="384" Height="560"
+        Width="360" Height="420"
+        MinWidth="0" MinHeight="0"
         WindowStyle="None"
         ExtendsContentIntoTitleBar="True"
         WindowBackdropType="Mica"
@@ -45,41 +46,45 @@
         <!-- One row of the day's timetable. Rows are hairline-separated inside a single
              surface rather than being individual cards: this is a schedule, not a settings
              list, and Windows' own list surfaces read this way. -->
+        <!-- One line per prayer, laid out like a mosque's timetable board: the name, its Arabic
+             name, the adhan. The Arabic names and the times sit in shared-size columns so they
+             line up down the whole table. Only the current prayer carries a second line (its
+             countdown and iqamah) — see PrayerRowView.Detail. -->
         <DataTemplate x:Key="PrayerRowTemplate" DataType="{x:Type local:PrayerRowView}">
-            <Grid Height="44" Background="{Binding RowBackground}">
+            <Grid MinHeight="36" Background="{Binding RowBackground}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="3"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Arabic"/>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Time"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Accent bar marks where "now" sits in the day. -->
-                <Rectangle Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                           RadiusX="1.5" RadiusY="1.5" Margin="0,9"
+                <Rectangle Fill="{Binding Foreground}" RadiusX="1.5" RadiusY="1.5" Margin="0,8"
                            Visibility="{Binding MarkerVisibility}"/>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
-                    <ui:TextBlock Text="{Binding Name}" FontTypography="Body"
-                                  Foreground="{Binding Foreground}"
-                                  FontWeight="{Binding Weight}"/>
-                    <!-- Iqamah: when the mosque publishes when the congregation actually starts,
-                         that is the time people plan around, so it sits directly under the adhan. -->
-                    <ui:TextBlock Text="{Binding Iqamah}" FontTypography="Caption"
-                                  Foreground="{Binding IqamahForeground}" Margin="0,1,0,0"
-                                  Visibility="{Binding IqamahVisibility}"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,7,8,7">
+                    <TextBlock Text="{Binding Name}" FontSize="14"
+                               Foreground="{Binding Foreground}" FontWeight="{Binding Weight}"/>
+                    <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,1,0,0"
+                               Foreground="{Binding Foreground}" Opacity="0.85"
+                               Visibility="{Binding DetailVisibility}"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,14,0">
-                    <ui:TextBlock Text="{Binding Time}" FontTypography="Body"
-                                  HorizontalAlignment="Right"
-                                  FlowDirection="{DynamicResource S_NumericFlow}"
-                                  Foreground="{Binding Foreground}"
-                                  FontWeight="{Binding Weight}"/>
-                    <ui:TextBlock Text="{Binding Note}" FontTypography="Caption"
-                                  HorizontalAlignment="Right" Margin="0,1,0,0"
-                                  Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                                  Visibility="{Binding NoteVisibility}"/>
-                </StackPanel>
+                <!-- Sakkal Majalla is the Naskh face Windows ships; Segoe UI's Arabic is a UI
+                     face and reads as a label rather than a name. Its x-height runs small, hence
+                     the larger size. -->
+                <TextBlock Grid.Column="2" Text="{Binding ArabicName}"
+                           FontFamily="Sakkal Majalla, Segoe UI" FontSize="18"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,18,2"
+                           FlowDirection="RightToLeft"
+                           Foreground="{Binding ArabicForeground}"
+                           Visibility="{Binding ArabicVisibility}"/>
+
+                <TextBlock Grid.Column="3" Text="{Binding Time}" FontSize="14"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"
+                           FlowDirection="{DynamicResource S_NumericFlow}"
+                           Typography.NumeralAlignment="Tabular"
+                           Foreground="{Binding Foreground}" FontWeight="{Binding Weight}"/>
             </Grid>
         </DataTemplate>
 
@@ -219,7 +224,7 @@
             </Grid>
 
             <!-- ═══ TODAY ═══════════════════════════════════════════════════════ -->
-            <Grid x:Name="TodayView" Grid.Row="1" Margin="20,4,20,16">
+            <Grid x:Name="TodayView" Grid.Row="1" Margin="16,0,16,10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -227,29 +232,32 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                    <ui:TextBlock x:Name="LocationText" Text="—" FontTypography="Subtitle"
-                                  HorizontalAlignment="Center" TextAlignment="Center"
-                                  TextWrapping="Wrap"/>
+                <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                    <!-- Font set in code: an Arabic mosque name gets the Naskh face, a Latin one
+                         stays in the UI face. -->
+                    <TextBlock x:Name="LocationText" Text="—" FontSize="18" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" TextAlignment="Center"
+                               TextWrapping="Wrap"/>
                     <!-- Hijri date: Windows already shows the Gregorian one in the taskbar, so
                          repeating it adds nothing. This is the calendar the times belong to. -->
                     <ui:TextBlock x:Name="HijriText" Text="" FontTypography="Caption"
                                   Appearance="Secondary" HorizontalAlignment="Center"
-                                  Margin="0,3,0,0"/>
+                                  Margin="0,2,0,0"/>
                 </StackPanel>
 
-                <ui:InfoBar x:Name="StatusBar" Grid.Row="1" Margin="0,0,0,14"
+                <ui:InfoBar x:Name="StatusBar" Grid.Row="1" Margin="0,0,0,12"
                             IsOpen="False" IsClosable="False" Severity="Warning"/>
 
                 <Border Grid.Row="2" CornerRadius="8"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1" VerticalAlignment="Top" ClipToBounds="True">
-                    <ItemsControl x:Name="PrayerList" ItemTemplate="{StaticResource PrayerRowTemplate}"/>
+                    <ItemsControl x:Name="PrayerList" Grid.IsSharedSizeScope="True"
+                                  ItemTemplate="{StaticResource PrayerRowTemplate}"/>
                 </Border>
 
                 <!-- Commands live with the content, not in the caption. -->
-                <Grid Grid.Row="3" Margin="2,14,0,0">
+                <Grid Grid.Row="3" Margin="2,8,0,0">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <!-- Quick toggle: the one setting worth reaching without opening settings. -->
                         <ui:Button x:Name="DiscordButton" Appearance="Transparent" BorderThickness="0"
@@ -511,6 +519,32 @@
                             </Grid>
                         </ui:Card>
 
+                        <!-- Tags must match AppSettings.ReminderChoices. -->
+                        <ui:Card Padding="14" Margin="0,0,0,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <ui:TextBlock Text="{DynamicResource S_RemindBefore}" FontTypography="Body"/>
+                                    <ui:TextBlock Text="{DynamicResource S_RemindBeforeDesc}"
+                                                  FontTypography="Caption" Appearance="Secondary"
+                                                  TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ComboBox x:Name="ReminderCombo" Grid.Column="1" Width="92"
+                                          VerticalAlignment="Center"
+                                          SelectionChanged="Setting_Changed">
+                                    <ComboBoxItem Content="{DynamicResource S_ReminderOff}" Tag="0"/>
+                                    <ComboBoxItem Content="5" Tag="5"/>
+                                    <ComboBoxItem Content="10" Tag="10"/>
+                                    <ComboBoxItem Content="15" Tag="15"/>
+                                    <ComboBoxItem Content="20" Tag="20"/>
+                                    <ComboBoxItem Content="30" Tag="30"/>
+                                </ComboBox>
+                            </Grid>
+                        </ui:Card>
+
                         <ui:Button x:Name="PreviewButton" Content="{DynamicResource S_Preview}" Margin="0,4,0,0"
                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                    Click="Preview_Click">
@@ -616,15 +650,6 @@
 
                         <ui:Card Padding="14" Margin="0,0,0,4">
                             <StackPanel>
-                                <Grid>
-                                    <ui:TextBlock x:Name="WidgetProgressLabel" Text="{DynamicResource S_ProgressBar}"
-                                                  FontTypography="Body" VerticalAlignment="Center"/>
-                                    <ui:ToggleSwitch x:Name="WidgetProgressToggle" HorizontalAlignment="Right"
-                                                     VerticalAlignment="Center" Click="WidgetOption_Changed"/>
-                                </Grid>
-
-                                <Separator Margin="0,14"/>
-
                                 <Grid>
                                     <StackPanel Margin="0,0,64,0">
                                         <ui:TextBlock Text="{DynamicResource S_PinExpand}" FontTypography="Body"/>

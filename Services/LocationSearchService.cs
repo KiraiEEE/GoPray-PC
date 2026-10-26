@@ -133,9 +133,16 @@ namespace GoPray.Services
                 // and Yogyakarta alongside the two actual London ones, in no useful order. Ranking
                 // here is what puts the mosque somebody typed the name of at the top rather than
                 // below the fold under places on other continents.
+                // Distance breaks ties. "جامع التوبة" matches eighty-odd mosques across Tunisia
+                // equally well by name, and the one down the road should not be the eightieth.
+                // An exact name (5) shares a tier with "every word in the name" (4) for the same
+                // reason: an exact "جامع التوبة" in Mahdia is not a better answer than
+                // "جامع التوبة زاوية" three streets away.
+                var home = ReferencePoint();
                 var ranked = mosques
                     .Select(m => (Mosque: m, Score: Relevance(m, query)))
-                    .OrderByDescending(x => x.Score)
+                    .OrderByDescending(x => Math.Min(x.Score, 4))
+                    .ThenBy(x => DistanceKm(home, x.Mosque.Latitude, x.Mosque.Longitude))
                     .ToList();
 
                 results.AddRange(ranked.Where(x => x.Score > 0).Take(6).Select(x => ToResult(x.Mosque)));
@@ -205,6 +212,34 @@ namespace GoPray.Services
 
             bool Duplicate(string name) =>
                 results.Any(r => string.Equals(r.Title, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Where the user is, as best the settings know: the chosen place's coordinates, or the
+        /// built-in entry for their city. Null when neither is known — ranking then stays as it was.
+        /// </summary>
+        private static (double Lat, double Lon)? ReferencePoint()
+        {
+            var settings = PrayerService.Instance.Settings;
+            if (settings.HasCoordinates) return (settings.Latitude!.Value, settings.Longitude!.Value);
+
+            var city = CityDatabase.Cities.FirstOrDefault(c =>
+                string.Equals(c.Name, settings.City, StringComparison.OrdinalIgnoreCase));
+            return city == null ? null : (city.Latitude, city.Longitude);
+        }
+
+        /// <summary>Great-circle distance; anything without coordinates sorts last.</summary>
+        private static double DistanceKm((double Lat, double Lon)? from, double? lat, double? lon)
+        {
+            if (from is not { } a || lat is not { } bLat || lon is not { } bLon) return double.MaxValue;
+
+            const double EarthRadiusKm = 6371;
+            static double Rad(double deg) => deg * Math.PI / 180;
+
+            double dLat = Rad(bLat - a.Lat), dLon = Rad(bLon - a.Lon);
+            double h = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
+                     + Math.Cos(Rad(a.Lat)) * Math.Cos(Rad(bLat)) * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+            return 2 * EarthRadiusKm * Math.Asin(Math.Min(1, Math.Sqrt(h)));
         }
 
         private static IEnumerable<LocationResult> MatchingCities(string query) =>

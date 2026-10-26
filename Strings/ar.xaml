@@ -44,6 +44,7 @@
     <sys:String x:Key="S_WaitMinutes">بعد {0} د</sys:String>
     <sys:String x:Key="S_WaitHours">بعد {0} س {1:D2}</sys:String>
     <sys:String x:Key="S_Iqamah">الإقامة {0}</sys:String>
+    <sys:String x:Key="S_IqamahOf">إقامة {0}</sys:String>
 
     <!-- Clock markers. Kept next to the widget strings because FormatClock builds
          the time from them. -->
@@ -68,6 +69,8 @@
     <!-- ── Today ───────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_TooltipLoading">جارٍ تحميل مواقيت الصلاة…</sys:String>
     <sys:String x:Key="S_TooltipNoTimes">لا توجد مواقيت — تعذّر الوصول إلى الجدول</sys:String>
+    <sys:String x:Key="S_TooltipCalculated">تعذّر الوصول إلى {0} — تُعرض مواقيت محسوبة قد تختلف ببضع دقائق</sys:String>
+    <sys:String x:Key="S_TooltipStale">تعذّر التحديث منذ أكثر من يوم — تُعرض المواقيت المحفوظة</sys:String>
     <sys:String x:Key="S_NoTimesTitle">لا تتوفر مواقيت</sys:String>
     <sys:String x:Key="S_NoTimesMessage">تعذّر على GoPray الوصول إلى {0} ولا يوجد جدول محفوظ لليوم. ستستمر المحاولة.</sys:String>
     <sys:String x:Key="S_DiscordOn">حالة ديسكورد مفعّلة — اضغط للإيقاف</sys:String>
@@ -83,7 +86,7 @@
     <sys:String x:Key="S_SecAboutTip">حول GoPray</sys:String>
 
     <!-- ── Settings: location ──────────────────────────────────────────────── -->
-    <sys:String x:Key="S_ChangeLocation">التغيير إلى مسجد أو مدينة أخرى</sys:String>
+    <sys:String x:Key="S_ChangeLocation">ابحث عن مسجد أو مدينة</sys:String>
     <sys:String x:Key="S_PublishedByMosque">جدول منشور من هذا المسجد</sys:String>
     <sys:String x:Key="S_CalculatedFor">مواقيت محسوبة لـ {0}، {1}</sys:String>
     <sys:String x:Key="S_CalculationMethod">طريقة الحساب</sys:String>
@@ -100,13 +103,16 @@
     <sys:String x:Key="S_PlayAdhan">تشغيل الأذان</sys:String>
     <sys:String x:Key="S_WindowsNotification">إشعار ويندوز</sys:String>
     <sys:String x:Key="S_NotifyHint">يُستخدم عند إيقاف شاشة الأذان.</sys:String>
+    <sys:String x:Key="S_RemindBefore">تذكير مسبق (بالدقائق)</sys:String>
+    <sys:String x:Key="S_RemindBeforeDesc">إشعار هادئ قبل كل صلاة، ليتسع الوقت للاستعداد.</sys:String>
+    <sys:String x:Key="S_ReminderOff">إيقاف</sys:String>
     <sys:String x:Key="S_Preview">معاينة</sys:String>
     <sys:String x:Key="S_EachPrayer">لكل صلاة</sys:String>
     <sys:String x:Key="S_EachPrayerHint">المفتاح الأول للتنبيه أصلًا، والثاني للسماح بتشغيل الأذان.</sys:String>
     <sys:String x:Key="S_AlertOn">تنبيه</sys:String>
     <sys:String x:Key="S_SoundOn">صوت</sys:String>
     <sys:String x:Key="S_ShowIqamah">إظهار مواقيت الإقامة</sys:String>
-    <sys:String x:Key="S_ShowIqamahDesc">إذا نشر مسجدك موعد بدء الجماعة، يُعرض بجانب وقت الأذان.</sys:String>
+    <sys:String x:Key="S_ShowIqamahDesc">إذا نشر مسجدك موعد بدء الجماعة، يُعرض للصلاة القادمة.</sys:String>
 
     <!-- ── Settings: widget ────────────────────────────────────────────────── -->
     <sys:String x:Key="S_ShowOnDesktop">إظهار على سطح المكتب</sys:String>
@@ -119,7 +125,6 @@
     <sys:String x:Key="S_SizeSmall">صغير</sys:String>
     <sys:String x:Key="S_SizeDefault">افتراضي</sys:String>
     <sys:String x:Key="S_SizeLarge">كبير</sys:String>
-    <sys:String x:Key="S_ProgressBar">شريط التقدم</sys:String>
     <sys:String x:Key="S_PinExpand">زرّا التثبيت والتوسيع</sys:String>
     <sys:String x:Key="S_PinExpandDesc">عند إخفائهما، ثبّت الأداة من هنا بدلًا من ذلك.</sys:String>
     <sys:String x:Key="S_OpenAbove">فتح النافذة فوق الأداة</sys:String>
@@ -194,4 +199,5 @@
     <sys:String x:Key="S_TimeToPray">حان وقت الصلاة</sys:String>
     <sys:String x:Key="S_AllahuAkbar">الله أكبر</sys:String>
     <sys:String x:Key="S_TimeFor">حان وقت {0}</sys:String>
+    <sys:String x:Key="S_PrayerInMinutes">{0} بعد {1} دقيقة</sys:String>
 </ResourceDictionary>
