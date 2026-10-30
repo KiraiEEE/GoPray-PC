@@ -66,7 +66,7 @@ namespace GoPray
     /// <summary>
     /// The whole of GoPray outside the adhan overlay, as one persistent window with two states.
     ///
-    /// <para><b>Compact</b> is the always-available card: next prayer, countdown, progress. It is
+    /// <para><b>Compact</b> is the always-available card: next prayer and its countdown. It is
     /// never activated (so it can never steal keyboard focus) and stays on screen until explicitly
     /// hidden (tray/menu); pinning additionally asserts true always-on-top on a timer.</para>
     ///
@@ -1056,7 +1056,6 @@ namespace GoPray
             SelectByTag(WidgetLayoutCombo, settings.WidgetLayout);
             SelectByTag(WidgetTextSizeCombo, settings.WidgetTextSize);
             WidgetActionsToggle.IsChecked = settings.WidgetShowActions;
-            WidgetProgressToggle.IsChecked = settings.WidgetShowProgress;
             NightTimesToggle.IsChecked = settings.ShowNightTimes;
 
             SelectByTag(LanguageCombo, settings.Language);
@@ -1234,7 +1233,6 @@ namespace GoPray
                 settings.Method = (CalculationMethod)m;
 
             settings.WidgetShowActions = WidgetActionsToggle.IsChecked == true;
-            settings.WidgetShowProgress = WidgetProgressToggle.IsChecked == true;
             settings.ShowNightTimes = NightTimesToggle.IsChecked == true;
             settings.ShowIqamah = IqamahToggle.IsChecked == true;
             settings.CheckForUpdates = UpdatesToggle.IsChecked == true;

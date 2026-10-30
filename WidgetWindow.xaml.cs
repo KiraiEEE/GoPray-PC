@@ -12,7 +12,7 @@ using Wpf.Ui.Controls;
 namespace GoPray
 {
     /// <summary>
-    /// The always-available desktop card: next prayer, countdown, progress.
+    /// The always-available desktop card: next prayer and its countdown.
     ///
     /// <para>Never activated, so it can never steal the caret from whatever the user is typing in;
     /// it stays on screen until explicitly hidden. Pinning additionally asserts true always-on-top
@@ -530,8 +530,6 @@ namespace GoPray
             SubLineRow.Visibility = compact || countdownOnly ? Visibility.Collapsed : Visibility.Visible;
 
             Actions.Visibility = settings.WidgetShowActions ? Visibility.Visible : Visibility.Collapsed;
-            ProgressTrack.Visibility = settings.WidgetShowProgress ? Visibility.Visible : Visibility.Collapsed;
-            _lastProgress = -1;
 
             MainRow.Margin = countdownOnly
                 ? new Thickness(12, 7, settings.WidgetShowActions ? 6 : 12, 7)
@@ -625,7 +623,6 @@ namespace GoPray
             }
 
             UpdateSubLine(service, snapshot);
-            UpdateProgress(snapshot);
         }
 
         /// <summary>Under a minute the countdown turns critical — the last call to get moving.</summary>
@@ -637,22 +634,6 @@ namespace GoPray
             _imminent = imminent;
 
             Countdown.Foreground = imminent ? Ui.Theme(this, "SystemFillColorCriticalBrush") : _goldBrush;
-            ProgressFill.Fill = Countdown.Foreground;
-        }
-
-        private double _lastProgress = -1;
-
-        /// <summary>Moves the progress line. A card a few hundred pixels wide cannot show a change
-        /// smaller than a pixel, so anything under that is not worth a render.</summary>
-        private void UpdateProgress(PrayerSnapshot snapshot)
-        {
-            if (ProgressTrack.Visibility != Visibility.Visible) return;
-
-            double progress = snapshot.Progress(DateTime.Now);
-            if (Math.Abs(progress - _lastProgress) < 0.002) return;
-
-            _lastProgress = progress;
-            ProgressScale.ScaleX = progress;
         }
 
         private void UpdateSubLine(PrayerService service, PrayerSnapshot? snapshot = null)

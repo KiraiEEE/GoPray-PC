@@ -1,4 +1,4 @@
-<!-- The desktop card: next prayer, countdown, progress. Its own window, separate from MainWindow,
+<!-- The desktop card: next prayer and its countdown. Its own window, separate from MainWindow,
      so opening the full view no longer takes it off the desktop — the two used to be one window in
      two mutually exclusive states, which meant expanding necessarily hid the widget.
 
@@ -162,20 +162,6 @@
                     </ui:Button>
                 </StackPanel>
             </Grid>
-        </Grid>
-
-        <!-- How far through the wait we are. Overlaid on the bottom margin rather than given a row
-             of its own, so turning it on or off never resizes the card. -->
-        <Grid x:Name="ProgressTrack" VerticalAlignment="Bottom" Height="2" Margin="12,0,12,3"
-              IsHitTestVisible="False">
-            <Rectangle Fill="{DynamicResource TextFillColorPrimaryBrush}" Opacity="0.08"
-                       RadiusX="1" RadiusY="1"/>
-            <Rectangle x:Name="ProgressFill" RadiusX="1" RadiusY="1" Opacity="0.8"
-                       RenderTransformOrigin="0,0.5">
-                <Rectangle.RenderTransform>
-                    <ScaleTransform x:Name="ProgressScale" ScaleX="0"/>
-                </Rectangle.RenderTransform>
-            </Rectangle>
         </Grid>
     </Grid>
 </ui:FluentWindow>

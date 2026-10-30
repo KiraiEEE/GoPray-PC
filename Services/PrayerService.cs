@@ -41,22 +41,6 @@ namespace GoPray.Services
         public TimeSpan IqamahRemaining { get; init; }
 
         public bool AwaitingIqamah => IqamahPrayer.Length > 0;
-
-        /// <summary>When the prayer before the next one was called — the start of the stretch the
-        /// widget's progress line fills across.</summary>
-        public DateTime PreviousAt { get; init; }
-
-        /// <summary>
-        /// How far through the current wait we are, 0..1: from the last adhan to whatever the
-        /// countdown is counting to (the iqamah while one is pending, the next adhan otherwise).
-        /// </summary>
-        public double Progress(DateTime now)
-        {
-            if (!HasData || PreviousAt == default) return 0;
-            var end = AwaitingIqamah ? now + IqamahRemaining : NextAt;
-            var span = (end - PreviousAt).TotalSeconds;
-            return span <= 0 ? 0 : Math.Clamp((now - PreviousAt).TotalSeconds / span, 0, 1);
-        }
     }
 
     /// <summary>
@@ -421,15 +405,6 @@ namespace GoPray.Services
             bool tomorrow = false;
             int upcoming = schedule.FindIndex(p => p.At > now);
 
-            // Before Fajr the last call was yesterday's Isha. Yesterday has been trimmed from the
-            // timetable, and today's Isha a day earlier is within a minute or two of it.
-            var previousAt = upcoming switch
-            {
-                0 => schedule[^1].At.AddDays(-1),
-                < 0 => schedule[^1].At,
-                _ => schedule[upcoming - 1].At
-            };
-
             if (upcoming >= 0)
             {
                 next = schedule[upcoming];
@@ -482,8 +457,7 @@ namespace GoPray.Services
                 Remaining = next.At - now,
                 IqamahPrayer = iqamahPrayer,
                 IqamahTimeRaw = iqamahRaw,
-                IqamahRemaining = iqamahRemaining,
-                PreviousAt = previousAt
+                IqamahRemaining = iqamahRemaining
             };
         }
 

@@ -141,8 +141,6 @@ namespace GoPray.Models
         // line; "Countdown" is the countdown alone. Nothing here changes how it is coloured.
         public string WidgetLayout { get; set; } = "Full";
         public bool WidgetShowActions { get; set; } = true;
-        /// <summary>A hairline along the bottom of the card filling up toward the next prayer.</summary>
-        public bool WidgetShowProgress { get; set; } = true;
         /// <summary>"Small", "Default" or "Large".</summary>
         public string WidgetTextSize { get; set; } = "Default";
 

@@ -144,8 +144,6 @@
     <sys:String x:Key="S_SizeLarge">كبير</sys:String>
     <sys:String x:Key="S_PinExpand">زرّا التثبيت والتوسيع</sys:String>
     <sys:String x:Key="S_PinExpandDesc">عند إخفائهما، ثبّت الأداة من هنا بدلًا من ذلك.</sys:String>
-    <sys:String x:Key="S_ProgressLine">شريط التقدّم</sys:String>
-    <sys:String x:Key="S_ProgressLineDesc">خط رفيع أسفل الأداة يمتلئ مع اقتراب الصلاة التالية.</sys:String>
     <sys:String x:Key="S_OpenAbove">فتح النافذة فوق الأداة</sys:String>
     <sys:String x:Key="S_OpenAboveDesc">أوقفه لإعادة فتحها في آخر مكان نقلتها إليه.</sys:String>
     <sys:String x:Key="S_Clock24">نظام 24 ساعة</sys:String>

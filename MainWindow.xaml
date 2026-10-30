@@ -744,19 +744,6 @@
 
                                 <Grid>
                                     <StackPanel Margin="0,0,64,0">
-                                        <ui:TextBlock Text="{DynamicResource S_ProgressLine}" FontTypography="Body"/>
-                                        <ui:TextBlock Text="{DynamicResource S_ProgressLineDesc}"
-                                                      FontTypography="Caption" Appearance="Secondary"
-                                                      TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <ui:ToggleSwitch x:Name="WidgetProgressToggle" HorizontalAlignment="Right"
-                                                     VerticalAlignment="Center" Click="WidgetOption_Changed"/>
-                                </Grid>
-
-                                <Separator Margin="0,14"/>
-
-                                <Grid>
-                                    <StackPanel Margin="0,0,64,0">
                                         <ui:TextBlock Text="{DynamicResource S_OpenAbove}" FontTypography="Body"/>
                                         <ui:TextBlock Text="{DynamicResource S_OpenAboveDesc}"
                                                       FontTypography="Caption" Appearance="Secondary"

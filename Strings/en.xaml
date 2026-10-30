@@ -149,8 +149,6 @@
     <sys:String x:Key="S_SizeLarge">Large</sys:String>
     <sys:String x:Key="S_PinExpand">Pin and expand buttons</sys:String>
     <sys:String x:Key="S_PinExpandDesc">With these hidden, pin the widget from here instead.</sys:String>
-    <sys:String x:Key="S_ProgressLine">Progress line</sys:String>
-    <sys:String x:Key="S_ProgressLineDesc">A thin line along the bottom that fills up toward the next prayer.</sys:String>
     <sys:String x:Key="S_OpenAbove">Open the window above the widget</sys:String>
     <sys:String x:Key="S_OpenAboveDesc">Turn off to reopen it wherever you last moved it.</sys:String>
     <sys:String x:Key="S_Clock24">24-hour clock</sys:String>
