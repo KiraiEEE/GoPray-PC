@@ -204,7 +204,7 @@
     <sys:String x:Key="S_SupportBody2">If it has been useful to you, supporting it is welcome but never expected.</sys:String>
     <sys:String x:Key="S_SupportPay">Support GoPray</sys:String>
     <sys:String x:Key="S_SupportPayHint">A payment method isn't set up yet — this will open when it is.</sys:String>
-    <sys:String x:Key="S_VisitSite">Visit kiraieee.github.io</sys:String>
+    <sys:String x:Key="S_VisitSite">My website</sys:String>
     <sys:String x:Key="S_Copied">Copied</sys:String>
 
     <!-- ── Onboarding ──────────────────────────────────────────────────────── -->

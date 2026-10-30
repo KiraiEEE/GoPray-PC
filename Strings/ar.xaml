@@ -199,7 +199,7 @@
     <sys:String x:Key="S_SupportBody2">إن كان قد نفعك، فدعمه موضع ترحيب لكنه غير متوقع أبدًا.</sys:String>
     <sys:String x:Key="S_SupportPay">ادعم GoPray</sys:String>
     <sys:String x:Key="S_SupportPayHint">لم تُضبط وسيلة دفع بعد — سيُفتح هذا عند توفرها.</sys:String>
-    <sys:String x:Key="S_VisitSite">زيارة kiraieee.github.io</sys:String>
+    <sys:String x:Key="S_VisitSite">موقعي</sys:String>
     <sys:String x:Key="S_Copied">تم النسخ</sys:String>
 
     <!-- ── Onboarding ──────────────────────────────────────────────────────── -->
