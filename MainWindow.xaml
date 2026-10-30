@@ -207,6 +207,16 @@
                                   Appearance="Tertiary" TextWrapping="Wrap"
                                   Text="{DynamicResource S_SupportPayHint}"/>
 
+                    <!-- Until payments are set up, the author's site is the one way to reach them. -->
+                    <ui:Button Content="{DynamicResource S_VisitSite}"
+                               Margin="0,12,0,0" Padding="0,8"
+                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                               Click="VisitSite_Click">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Globe24" FontSize="15"/>
+                        </ui:Button.Icon>
+                    </ui:Button>
+
                     <ui:TextBlock Text="{DynamicResource S_FreeWays}" FontTypography="BodyStrong" Margin="0,22,0,8"/>
 
                     <ui:Button x:Name="ShareButton" Content="{DynamicResource S_CopyNote}"

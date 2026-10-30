@@ -201,6 +201,7 @@
     <sys:String x:Key="S_SupportPayHint">لم تُضبط وسيلة دفع بعد — سيُفتح هذا عند توفرها.</sys:String>
     <sys:String x:Key="S_FreeWays">طرق مجانية للمساعدة</sys:String>
     <sys:String x:Key="S_CopyNote">نسخ نبذة للمشاركة</sys:String>
+    <sys:String x:Key="S_VisitSite">زيارة kiraieee.github.io</sys:String>
     <sys:String x:Key="S_Copied">تم النسخ</sys:String>
     <sys:String x:Key="S_ShareHint">إخبار من قد ينتفع به يساعد بالقدر نفسه.</sys:String>
     <sys:String x:Key="S_ShareText">GoPray — أداة صغيرة وهادئة لمواقيت الصلاة على ويندوز. تجلس في الزاوية، وتعدّ تنازليًا حتى الصلاة القادمة، وتشغّل الأذان.</sys:String>

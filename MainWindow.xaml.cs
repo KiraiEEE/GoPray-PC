@@ -491,6 +491,9 @@ namespace GoPray
             if (view == MainView.Onboarding) PreselectClockFormat();
             if (view == MainView.Onboarding && IsLoaded) OnboardingSearchBox.Focus();
 
+            // Back from a taller page (support), the timetable takes its own height again.
+            if (view == MainView.Today) FitToday();
+
             FadeInView(view switch
             {
                 MainView.Settings => SettingsView,
@@ -588,6 +591,7 @@ namespace GoPray
             SettingsView.Visibility = Visibility.Collapsed;
             SupportView.Visibility = Visibility.Visible;
 
+            FitView(SupportView);
             FadeInView(SupportView);
         }
 
@@ -614,6 +618,15 @@ namespace GoPray
                     ShareButton.SetResourceReference(ContentProperty, "S_CopyNote");
                 };
                 reset.Start();
+            }
+            catch (Exception ex) { App.LogError(ex); }
+        }
+
+        private void VisitSite_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(AppInfo.AuthorUrl) { UseShellExecute = true });
             }
             catch (Exception ex) { App.LogError(ex); }
         }
@@ -829,20 +842,23 @@ namespace GoPray
             NextDayIcon.Symbol = rtl ? SymbolRegular.ChevronLeft24 : SymbolRegular.ChevronRight24;
         }
 
+        private void FitToday() => FitView(TodayView);
+
         /// <summary>
-        /// Grows the window to fit the timetable when it outgrows the default height — a Friday
-        /// with Jumu'ah, the night times, the pause banner — and never shrinks it below that
-        /// default, which the settings page is laid out for.
+        /// Grows the window to fit a page that outgrows the default height — the timetable on a
+        /// Friday with Jumu'ah, the night times or the pause banner; the support page — and never
+        /// shrinks it below that default, which the settings page is laid out for. Settings
+        /// scrolls instead, so it is never fitted.
         /// </summary>
-        private void FitToday()
+        private void FitView(FrameworkElement view)
         {
-            if (TodayView.Visibility != Visibility.Visible) return;
+            if (view.Visibility != Visibility.Visible) return;
 
             Dispatcher.BeginInvoke(() =>
             {
                 double width = ActualWidth > 0 ? ActualWidth : Width;
-                TodayView.Measure(new Size(width, double.PositiveInfinity));
-                double needed = Math.Ceiling(TodayView.DesiredSize.Height + ExpandedHeaderHeight);
+                view.Measure(new Size(width, double.PositiveInfinity));
+                double needed = Math.Ceiling(view.DesiredSize.Height + ExpandedHeaderHeight);
                 double target = Math.Max(DefaultHeight, needed);
 
                 if (Math.Abs(Height - target) >= 1) Height = target;

@@ -206,6 +206,7 @@
     <sys:String x:Key="S_SupportPayHint">A payment method isn't set up yet — this will open when it is.</sys:String>
     <sys:String x:Key="S_FreeWays">Free ways to help</sys:String>
     <sys:String x:Key="S_CopyNote">Copy a note to share</sys:String>
+    <sys:String x:Key="S_VisitSite">Visit kiraieee.github.io</sys:String>
     <sys:String x:Key="S_Copied">Copied</sys:String>
     <sys:String x:Key="S_ShareHint">Telling someone who'd find it useful helps just as much.</sys:String>
     <sys:String x:Key="S_ShareText">GoPray — a small, quiet prayer-times widget for Windows. It sits in the corner, counts down to the next prayer, and plays the adhan.</sys:String>

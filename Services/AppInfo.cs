@@ -12,6 +12,7 @@ namespace GoPray.Services
         public const string Owner = "IdleBuilt";
         public const string Repository = "GoPray-PC";
         public const string ProjectUrl = $"https://github.com/{Owner}/{Repository}";
+        public const string AuthorUrl = "https://kiraieee.github.io";
 
         /// <summary>Three-part version, e.g. "0.9.2". Revision is never meaningful here.</summary>
         public static string Version { get; } = Read();
