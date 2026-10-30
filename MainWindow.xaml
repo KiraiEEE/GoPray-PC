@@ -216,20 +216,6 @@
                             <ui:SymbolIcon Symbol="Globe24" FontSize="15"/>
                         </ui:Button.Icon>
                     </ui:Button>
-
-                    <ui:TextBlock Text="{DynamicResource S_FreeWays}" FontTypography="BodyStrong" Margin="0,22,0,8"/>
-
-                    <ui:Button x:Name="ShareButton" Content="{DynamicResource S_CopyNote}"
-                               Margin="0,0,0,6" Padding="0,8"
-                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                               Click="Share_Click">
-                        <ui:Button.Icon>
-                            <ui:SymbolIcon Symbol="Share24" FontSize="15"/>
-                        </ui:Button.Icon>
-                    </ui:Button>
-
-                    <ui:TextBlock Margin="2,8,0,0" FontTypography="Caption" Appearance="Tertiary"
-                                  TextWrapping="Wrap" Text="{DynamicResource S_ShareHint}"/>
                 </StackPanel>
             </Grid>
 

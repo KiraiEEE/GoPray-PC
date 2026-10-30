@@ -603,25 +603,6 @@ namespace GoPray
             FadeInView(SettingsView);
         }
 
-        private async void Share_Click(object sender, RoutedEventArgs e)
-        {
-            if (!await TrySetClipboardAsync(Localization.T("S_ShareText"))) return;
-
-            try
-            {
-                ShareButton.Content = Localization.T("S_Copied");
-
-                var reset = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-                reset.Tick += (_, _) =>
-                {
-                    reset.Stop();
-                    ShareButton.SetResourceReference(ContentProperty, "S_CopyNote");
-                };
-                reset.Start();
-            }
-            catch (Exception ex) { App.LogError(ex); }
-        }
-
         private void VisitSite_Click(object sender, RoutedEventArgs e)
         {
             try
