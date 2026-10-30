@@ -23,6 +23,8 @@
     <sys:String x:Key="S_PrayerMaghrib">Maghrib</sys:String>
     <sys:String x:Key="S_PrayerIsha">Isha</sys:String>
     <sys:String x:Key="S_PrayerJumaa">Jumu'ah</sys:String>
+    <sys:String x:Key="S_PrayerMidnight">Midnight</sys:String>
+    <sys:String x:Key="S_PrayerLastThird">Last third of the night</sys:String>
 
     <!-- ── Hijri calendar ──────────────────────────────────────────────────── -->
     <sys:String x:Key="S_HijriFormat">{0} {1} {2} AH</sys:String>
@@ -65,6 +67,14 @@
     <sys:String x:Key="S_Quit">Quit GoPray</sys:String>
     <sys:String x:Key="S_KeepAbove">Keep above other windows</sys:String>
     <sys:String x:Key="S_StopKeepAbove">Stop keeping above other windows</sys:String>
+    <sys:String x:Key="S_StopAdhan">Stop the adhan</sys:String>
+    <sys:String x:Key="S_PauseAlerts">Pause alerts</sys:String>
+    <sys:String x:Key="S_PauseHour">For 1 hour</sys:String>
+    <sys:String x:Key="S_PauseTomorrow">Until tomorrow</sys:String>
+    <sys:String x:Key="S_ResumeAlerts">Resume alerts</sys:String>
+    <sys:String x:Key="S_Resume">Resume</sys:String>
+    <sys:String x:Key="S_PausedUntil">Alerts paused until {0}</sys:String>
+    <sys:String x:Key="S_PausedTomorrow">Alerts paused until tomorrow</sys:String>
 
     <!-- ── Chrome ──────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_Close">Close</sys:String>
@@ -80,6 +90,11 @@
     <sys:String x:Key="S_NoTimesMessage">GoPray couldn't reach {0} and has nothing stored for today. It will keep trying.</sys:String>
     <sys:String x:Key="S_DiscordOn">Discord presence is on — click to turn off</sys:String>
     <sys:String x:Key="S_DiscordOff">Discord presence is off — click to turn on</sys:String>
+    <sys:String x:Key="S_PrevDay">Previous day</sys:String>
+    <sys:String x:Key="S_NextDay">Next day</sys:String>
+    <sys:String x:Key="S_BackToToday">Back to today</sys:String>
+    <sys:String x:Key="S_DayTomorrow">Tomorrow</sys:String>
+    <sys:String x:Key="S_CopyTimes">Copy the timetable</sys:String>
 
     <!-- ── Settings: sections ──────────────────────────────────────────────── -->
     <sys:String x:Key="S_SecLocation">Location</sys:String>
@@ -118,6 +133,8 @@
     <sys:String x:Key="S_SoundOn">Sound</sys:String>
     <sys:String x:Key="S_ShowIqamah">Show iqamah times</sys:String>
     <sys:String x:Key="S_ShowIqamahDesc">When your mosque publishes when the congregation starts, show it for the upcoming prayer.</sys:String>
+    <sys:String x:Key="S_NightTimes">Show night times</sys:String>
+    <sys:String x:Key="S_NightTimesDesc">Adds the middle of the night and the start of its last third, worked out from Maghrib to Fajr.</sys:String>
 
     <!-- ── Settings: widget ────────────────────────────────────────────────── -->
     <sys:String x:Key="S_ShowOnDesktop">Show on desktop</sys:String>
@@ -132,6 +149,8 @@
     <sys:String x:Key="S_SizeLarge">Large</sys:String>
     <sys:String x:Key="S_PinExpand">Pin and expand buttons</sys:String>
     <sys:String x:Key="S_PinExpandDesc">With these hidden, pin the widget from here instead.</sys:String>
+    <sys:String x:Key="S_ProgressLine">Progress line</sys:String>
+    <sys:String x:Key="S_ProgressLineDesc">A thin line along the bottom that fills up toward the next prayer.</sys:String>
     <sys:String x:Key="S_OpenAbove">Open the window above the widget</sys:String>
     <sys:String x:Key="S_OpenAboveDesc">Turn off to reopen it wherever you last moved it.</sys:String>
     <sys:String x:Key="S_Clock24">24-hour clock</sys:String>
@@ -175,6 +194,8 @@
     <sys:String x:Key="S_By">by</sys:String>
     <sys:String x:Key="S_TimesFrom">Prayer times</sys:String>
     <sys:String x:Key="S_BuiltWith">Built with</sys:String>
+    <sys:String x:Key="S_Shortcuts">Keyboard shortcuts</sys:String>
+    <sys:String x:Key="S_ShortcutsHint">← →  browse days  ·  Home  today&#10;F5  refresh  ·  Ctrl+,  settings  ·  Esc  back</sys:String>
 
     <!-- ── Support ─────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_Support">Support</sys:String>

@@ -99,6 +99,7 @@ namespace GoPray.Services
 
             if (!Localization.Supported.Contains(s.Language)) s.Language = "auto";
             s.HijriOffset = Math.Clamp(s.HijriOffset, -PrayerService.MaxHijriOffset, PrayerService.MaxHijriOffset);
+            if (s.AlertsPausedUntil is { } paused && paused <= DateTime.Now) s.AlertsPausedUntil = null;
             if (!HotkeyService.TryParse(s.ToggleWidgetHotkey, out _, out _)) s.ToggleWidgetHotkey = "";
 
             // Every alertable prayer always has an entry, so nothing downstream has to reason

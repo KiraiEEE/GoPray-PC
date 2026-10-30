@@ -41,6 +41,22 @@ namespace GoPray.Services
         public TimeSpan IqamahRemaining { get; init; }
 
         public bool AwaitingIqamah => IqamahPrayer.Length > 0;
+
+        /// <summary>When the prayer before the next one was called — the start of the stretch the
+        /// widget's progress line fills across.</summary>
+        public DateTime PreviousAt { get; init; }
+
+        /// <summary>
+        /// How far through the current wait we are, 0..1: from the last adhan to whatever the
+        /// countdown is counting to (the iqamah while one is pending, the next adhan otherwise).
+        /// </summary>
+        public double Progress(DateTime now)
+        {
+            if (!HasData || PreviousAt == default) return 0;
+            var end = AwaitingIqamah ? now + IqamahRemaining : NextAt;
+            var span = (end - PreviousAt).TotalSeconds;
+            return span <= 0 ? 0 : Math.Clamp((now - PreviousAt).TotalSeconds / span, 0, 1);
+        }
     }
 
     /// <summary>
@@ -187,6 +203,14 @@ namespace GoPray.Services
         public Task ForceRefreshAsync() => FetchAsync(force: true);
 
         /// <summary>Persist and adopt edited settings, refetching only when the source actually changed.</summary>
+        /// <summary>Silences every alert until <paramref name="until"/>; null resumes them.</summary>
+        public void PauseAlerts(DateTime? until)
+        {
+            var settings = Settings.Clone();
+            settings.AlertsPausedUntil = until;
+            ApplySettings(settings);
+        }
+
         public void ApplySettings(AppSettings updated)
         {
             bool sourceChanged = updated.LocationKey() != Settings.LocationKey();
@@ -298,6 +322,14 @@ namespace GoPray.Services
                 Changed?.Invoke();
             }
 
+            // A pause that has run out resumes on its own, and everything showing it has to hear so.
+            if (Settings.AlertsPausedUntil is { } paused && DateTime.Now >= paused)
+            {
+                Settings.AlertsPausedUntil = null;
+                SettingsService.Save(Settings);
+                Changed?.Invoke();
+            }
+
             if (DateTime.Now >= _nextRefreshAt)
             {
                 _nextRefreshAt = DateTime.Now + RetryInterval;
@@ -389,6 +421,15 @@ namespace GoPray.Services
             bool tomorrow = false;
             int upcoming = schedule.FindIndex(p => p.At > now);
 
+            // Before Fajr the last call was yesterday's Isha. Yesterday has been trimmed from the
+            // timetable, and today's Isha a day earlier is within a minute or two of it.
+            var previousAt = upcoming switch
+            {
+                0 => schedule[^1].At.AddDays(-1),
+                < 0 => schedule[^1].At,
+                _ => schedule[upcoming - 1].At
+            };
+
             if (upcoming >= 0)
             {
                 next = schedule[upcoming];
@@ -441,9 +482,48 @@ namespace GoPray.Services
                 Remaining = next.At - now,
                 IqamahPrayer = iqamahPrayer,
                 IqamahTimeRaw = iqamahRaw,
-                IqamahRemaining = iqamahRemaining
+                IqamahRemaining = iqamahRemaining,
+                PreviousAt = previousAt
             };
         }
+
+        /// <summary>
+        /// The night that begins at <paramref name="date"/>'s Maghrib: its midpoint, and the start of
+        /// its last third, both measured to the following Fajr. Null when the day is not on hand.
+        /// Falls back to the same day's Fajr when the timetable stops before the next morning —
+        /// it moves by a minute or so a day, which is well inside what these times mean.
+        /// </summary>
+        public (DateTime Midnight, DateTime LastThird)? NightTimes(DateTime date)
+        {
+            var day = Timetable?.For(date.Date);
+            if (day == null || !TryParse(day.Maghrib, date.Date, out var maghrib)) return null;
+
+            var nextFajr = Timetable?.For(date.Date.AddDays(1))?.Fajr ?? day.Fajr;
+            if (!TryParse(nextFajr, date.Date.AddDays(1), out var fajr) || fajr <= maghrib) return null;
+
+            var night = fajr - maghrib;
+            return (RoundToMinute(maghrib + night / 2), RoundToMinute(maghrib + night * 2 / 3));
+
+            static DateTime RoundToMinute(DateTime t) =>
+                new DateTime(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0).AddMinutes(t.Second >= 30 ? 1 : 0);
+        }
+
+        /// <summary>
+        /// "Alerts paused until 14:30", or "until tomorrow" for a pause that runs to midnight, or ""
+        /// when nothing is paused. One wording for the tray, the widget and the full view.
+        /// </summary>
+        public static string PausedLabel()
+        {
+            var settings = Instance.Settings;
+            if (!settings.AlertsPaused || settings.AlertsPausedUntil is not { } until) return "";
+
+            return until == DateTime.Today.AddDays(1)
+                ? Localization.T("S_PausedTomorrow")
+                : Localization.T("S_PausedUntil", FormatClock(RawClock(until), settings.Is24Hour));
+        }
+
+        /// <summary>A moment as the machine-format "HH:mm" that <see cref="FormatClock"/> expects.</summary>
+        public static string RawClock(DateTime at) => $"{at.Hour:D2}:{at.Minute:D2}";
 
         /// <summary>
         /// Provider times are machine-format "HH:mm", so they are parsed with the invariant

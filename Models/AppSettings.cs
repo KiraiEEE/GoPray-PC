@@ -81,15 +81,33 @@ namespace GoPray.Models
         /// <summary>Whether this prayer should alert at all, honouring both the per-prayer switch
         /// and the fact that an alert with no overlay and no notification is not an alert.</summary>
         public bool ShouldAlert(string prayer)
-            => AlertFor(prayer).Enabled && (AdhanOverlayEnabled || NotificationsEnabled || ShouldPlayAdhan(prayer));
+            => !AlertsPaused && AlertFor(prayer).Enabled
+               && (AdhanOverlayEnabled || NotificationsEnabled || ShouldPlayAdhan(prayer));
 
         /// <summary>Whether this prayer is allowed to make noise.</summary>
         public bool ShouldPlayAdhan(string prayer)
-            => AdhanEnabled && AlertFor(prayer).Enabled && AlertFor(prayer).Adhan;
+            => !AlertsPaused && AdhanEnabled && AlertFor(prayer).Enabled && AlertFor(prayer).Adhan;
+
+        /// <summary>
+        /// Every alert — overlay, adhan, notification and early reminder — stays quiet until this
+        /// moment. For a meeting, a lecture, a nap: the times keep showing, nothing makes a sound.
+        /// Null when not paused; a moment in the past is the same as null and is cleared on load.
+        /// </summary>
+        public DateTime? AlertsPausedUntil { get; set; }
+
+        [JsonIgnore]
+        public bool AlertsPaused => AlertsPausedUntil is { } until && until > DateTime.Now;
 
         /// <summary>Show the mosque's iqamah time beside each prayer, where it publishes one — and
         /// count the widget down to it between the adhan and the congregation.</summary>
         public bool ShowIqamah { get; set; } = true;
+
+        /// <summary>
+        /// Add the middle of the night and the start of its last third to the timetable, both
+        /// worked out from Maghrib and the next Fajr. Off by default: they are for those who pray
+        /// at night, and two extra rows are clutter for everyone else.
+        /// </summary>
+        public bool ShowNightTimes { get; set; }
 
         /// <summary>The choices the settings page offers; anything else is normalised to off.</summary>
         public static readonly int[] ReminderChoices = { 0, 5, 10, 15, 20, 30 };
@@ -123,6 +141,8 @@ namespace GoPray.Models
         // line; "Countdown" is the countdown alone. Nothing here changes how it is coloured.
         public string WidgetLayout { get; set; } = "Full";
         public bool WidgetShowActions { get; set; } = true;
+        /// <summary>A hairline along the bottom of the card filling up toward the next prayer.</summary>
+        public bool WidgetShowProgress { get; set; } = true;
         /// <summary>"Small", "Default" or "Large".</summary>
         public string WidgetTextSize { get; set; } = "Default";
 

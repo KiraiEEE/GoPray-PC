@@ -111,8 +111,39 @@ namespace GoPray.Services
             "Maghrib" => "المغرب",
             "Isha" => "العشاء",
             "Jumaa" => "الجمعة",
+            "Midnight" => "منتصف الليل",
+            "LastThird" => "الثلث الأخير",
             _ => ""
         };
+
+        /// <summary>
+        /// The culture Gregorian dates are written in — the interface language, not the Windows
+        /// regional format, so a weekday never comes out in a third language. Always the Gregorian
+        /// calendar: some Arabic cultures default to Umm al-Qura, which would print the Hijri date
+        /// twice and the Gregorian one not at all.
+        /// </summary>
+        public static CultureInfo DateCulture
+        {
+            get
+            {
+                if (_dateCulture?.Name == Current) return _dateCulture;
+
+                var culture = (CultureInfo)CultureInfo.GetCultureInfo(Current).Clone();
+                try
+                {
+                    if (culture.DateTimeFormat.Calendar is not GregorianCalendar)
+                        culture.DateTimeFormat.Calendar = new GregorianCalendar();
+                }
+                catch (ArgumentException)
+                {
+                    // Gregorian is not among this culture's optional calendars.
+                    culture = CultureInfo.InvariantCulture;
+                }
+                return _dateCulture = culture;
+            }
+        }
+
+        private static CultureInfo? _dateCulture;
 
         public static string Prayer(string name) =>
             Application.Current?.TryFindResource($"S_Prayer{name}") as string ?? name;

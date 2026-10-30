@@ -31,18 +31,29 @@
         Icon="pack://application:,,,/app.ico"
         Padding="0" Margin="0">
 
-    <Grid x:Name="CompactRoot" Opacity="0" MouseLeftButtonDown="Card_MouseLeftButtonDown">
+    <Grid x:Name="CompactRoot" Opacity="0" MouseLeftButtonDown="Card_MouseLeftButtonDown"
+          ContextMenuOpening="CompactRoot_ContextMenuOpening">
         <Grid.RenderTransform>
             <TranslateTransform x:Name="CompactShift" Y="8"/>
         </Grid.RenderTransform>
 
         <Grid.ContextMenu>
             <ContextMenu>
+                <!-- Shown only while the adhan is actually playing. -->
+                <MenuItem x:Name="MenuStopAdhan" Header="{DynamicResource S_StopAdhan}"
+                          Click="MenuStopAdhan_Click" Visibility="Collapsed"/>
+                <Separator x:Name="MenuStopAdhanSeparator" Visibility="Collapsed"/>
                 <MenuItem Header="{DynamicResource S_Open}" Click="MenuOpen_Click"/>
                 <MenuItem x:Name="MenuPin" Header="{DynamicResource S_KeepAbove}" IsCheckable="True"
                           Click="MenuPin_Click"/>
                 <MenuItem Header="{DynamicResource S_RefreshTimes}" Click="MenuRefresh_Click"/>
                 <Separator/>
+                <MenuItem x:Name="MenuPause" Header="{DynamicResource S_PauseAlerts}">
+                    <MenuItem Header="{DynamicResource S_PauseHour}" Click="MenuPauseHour_Click"/>
+                    <MenuItem Header="{DynamicResource S_PauseTomorrow}" Click="MenuPauseTomorrow_Click"/>
+                </MenuItem>
+                <MenuItem x:Name="MenuResume" Header="{DynamicResource S_ResumeAlerts}"
+                          Click="MenuResume_Click" Visibility="Collapsed"/>
                 <MenuItem Header="{DynamicResource S_WidgetSettings}" Click="MenuSettings_Click"/>
                 <MenuItem Header="{DynamicResource S_HideWidget}" Click="MenuHide_Click"/>
                 <Separator/>
@@ -86,9 +97,20 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel x:Name="LabelStack" VerticalAlignment="Center">
-                    <TextBlock x:Name="PrayerName" Text="—"
-                               FontSize="13" FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <!-- Alerts are paused: the times still count, nothing will sound. -->
+                        <ui:SymbolIcon x:Name="PausedIcon" Symbol="AlertOff24" FontSize="11"
+                                       Margin="0,1,4,0" VerticalAlignment="Center"
+                                       Visibility="Collapsed"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="PrayerName" Grid.Column="1" Text="—"
+                                   FontSize="13" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </Grid>
 
                     <!-- A grid rather than a horizontal StackPanel: the panel would hand the text
                          infinite width and the ellipsis would never kick in. -->
@@ -140,6 +162,20 @@
                     </ui:Button>
                 </StackPanel>
             </Grid>
+        </Grid>
+
+        <!-- How far through the wait we are. Overlaid on the bottom margin rather than given a row
+             of its own, so turning it on or off never resizes the card. -->
+        <Grid x:Name="ProgressTrack" VerticalAlignment="Bottom" Height="2" Margin="12,0,12,3"
+              IsHitTestVisible="False">
+            <Rectangle Fill="{DynamicResource TextFillColorPrimaryBrush}" Opacity="0.08"
+                       RadiusX="1" RadiusY="1"/>
+            <Rectangle x:Name="ProgressFill" RadiusX="1" RadiusY="1" Opacity="0.8"
+                       RenderTransformOrigin="0,0.5">
+                <Rectangle.RenderTransform>
+                    <ScaleTransform x:Name="ProgressScale" ScaleX="0"/>
+                </Rectangle.RenderTransform>
+            </Rectangle>
         </Grid>
     </Grid>
 </ui:FluentWindow>

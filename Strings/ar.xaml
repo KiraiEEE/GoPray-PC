@@ -18,6 +18,8 @@
     <sys:String x:Key="S_PrayerMaghrib">المغرب</sys:String>
     <sys:String x:Key="S_PrayerIsha">العشاء</sys:String>
     <sys:String x:Key="S_PrayerJumaa">الجمعة</sys:String>
+    <sys:String x:Key="S_PrayerMidnight">منتصف الليل</sys:String>
+    <sys:String x:Key="S_PrayerLastThird">الثلث الأخير</sys:String>
 
     <!-- ── Hijri calendar ──────────────────────────────────────────────────── -->
     <sys:String x:Key="S_HijriFormat">{0} {1} {2} هـ</sys:String>
@@ -60,6 +62,14 @@
     <sys:String x:Key="S_Quit">إنهاء GoPray</sys:String>
     <sys:String x:Key="S_KeepAbove">إبقاؤها فوق النوافذ الأخرى</sys:String>
     <sys:String x:Key="S_StopKeepAbove">إيقاف الإبقاء فوق النوافذ الأخرى</sys:String>
+    <sys:String x:Key="S_StopAdhan">إيقاف الأذان</sys:String>
+    <sys:String x:Key="S_PauseAlerts">إيقاف التنبيهات مؤقتًا</sys:String>
+    <sys:String x:Key="S_PauseHour">لمدة ساعة</sys:String>
+    <sys:String x:Key="S_PauseTomorrow">حتى الغد</sys:String>
+    <sys:String x:Key="S_ResumeAlerts">استئناف التنبيهات</sys:String>
+    <sys:String x:Key="S_Resume">استئناف</sys:String>
+    <sys:String x:Key="S_PausedUntil">التنبيهات متوقفة حتى {0}</sys:String>
+    <sys:String x:Key="S_PausedTomorrow">التنبيهات متوقفة حتى الغد</sys:String>
 
     <!-- ── Chrome ──────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_Close">إغلاق</sys:String>
@@ -75,6 +85,11 @@
     <sys:String x:Key="S_NoTimesMessage">تعذّر على GoPray الوصول إلى {0} ولا يوجد جدول محفوظ لليوم. ستستمر المحاولة.</sys:String>
     <sys:String x:Key="S_DiscordOn">حالة ديسكورد مفعّلة — اضغط للإيقاف</sys:String>
     <sys:String x:Key="S_DiscordOff">حالة ديسكورد متوقفة — اضغط للتفعيل</sys:String>
+    <sys:String x:Key="S_PrevDay">اليوم السابق</sys:String>
+    <sys:String x:Key="S_NextDay">اليوم التالي</sys:String>
+    <sys:String x:Key="S_BackToToday">العودة إلى اليوم</sys:String>
+    <sys:String x:Key="S_DayTomorrow">غدًا</sys:String>
+    <sys:String x:Key="S_CopyTimes">نسخ جدول المواقيت</sys:String>
 
     <!-- ── Settings: sections ──────────────────────────────────────────────── -->
     <sys:String x:Key="S_SecLocation">الموقع</sys:String>
@@ -113,6 +128,8 @@
     <sys:String x:Key="S_SoundOn">صوت</sys:String>
     <sys:String x:Key="S_ShowIqamah">إظهار مواقيت الإقامة</sys:String>
     <sys:String x:Key="S_ShowIqamahDesc">إذا نشر مسجدك موعد بدء الجماعة، يُعرض للصلاة القادمة.</sys:String>
+    <sys:String x:Key="S_NightTimes">إظهار أوقات الليل</sys:String>
+    <sys:String x:Key="S_NightTimesDesc">يضيف منتصف الليل وبداية ثلثه الأخير، محسوبَين من المغرب إلى الفجر.</sys:String>
 
     <!-- ── Settings: widget ────────────────────────────────────────────────── -->
     <sys:String x:Key="S_ShowOnDesktop">إظهار على سطح المكتب</sys:String>
@@ -127,6 +144,8 @@
     <sys:String x:Key="S_SizeLarge">كبير</sys:String>
     <sys:String x:Key="S_PinExpand">زرّا التثبيت والتوسيع</sys:String>
     <sys:String x:Key="S_PinExpandDesc">عند إخفائهما، ثبّت الأداة من هنا بدلًا من ذلك.</sys:String>
+    <sys:String x:Key="S_ProgressLine">شريط التقدّم</sys:String>
+    <sys:String x:Key="S_ProgressLineDesc">خط رفيع أسفل الأداة يمتلئ مع اقتراب الصلاة التالية.</sys:String>
     <sys:String x:Key="S_OpenAbove">فتح النافذة فوق الأداة</sys:String>
     <sys:String x:Key="S_OpenAboveDesc">أوقفه لإعادة فتحها في آخر مكان نقلتها إليه.</sys:String>
     <sys:String x:Key="S_Clock24">نظام 24 ساعة</sys:String>
@@ -170,6 +189,8 @@
     <sys:String x:Key="S_By">بواسطة</sys:String>
     <sys:String x:Key="S_TimesFrom">مواقيت الصلاة</sys:String>
     <sys:String x:Key="S_BuiltWith">مبني باستخدام</sys:String>
+    <sys:String x:Key="S_Shortcuts">اختصارات لوحة المفاتيح</sys:String>
+    <sys:String x:Key="S_ShortcutsHint">← →  تصفّح الأيام  ·  Home  اليوم&#10;F5  تحديث  ·  Ctrl+,  الإعدادات  ·  Esc  رجوع</sys:String>
 
     <!-- ── Support ─────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_Support">الدعم</sys:String>

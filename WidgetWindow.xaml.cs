@@ -483,6 +483,23 @@ namespace GoPray
         private void MenuHide_Click(object sender, RoutedEventArgs e) => App.Host.HideWidget();
         private void MenuQuit_Click(object sender, RoutedEventArgs e) => App.Host.Quit();
         private void MenuRefresh_Click(object sender, RoutedEventArgs e) => _ = PrayerService.Instance.ForceRefreshAsync();
+        private void MenuStopAdhan_Click(object sender, RoutedEventArgs e) => App.Host.StopAdhan();
+        private void MenuPauseHour_Click(object sender, RoutedEventArgs e) => App.Host.PauseAlerts(TimeSpan.FromHours(1));
+        private void MenuPauseTomorrow_Click(object sender, RoutedEventArgs e) => App.Host.PauseAlerts(null);
+        private void MenuResume_Click(object sender, RoutedEventArgs e) => App.Host.ResumeAlerts();
+
+        /// <summary>The menu shows what can be done right now: resume only while paused, stop only
+        /// while something is playing.</summary>
+        private void CompactRoot_ContextMenuOpening(object sender, System.Windows.Controls.ContextMenuEventArgs e)
+        {
+            bool paused = PrayerService.Instance.Settings.AlertsPaused;
+            MenuPause.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
+            MenuResume.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+
+            var playing = AdhanSoundService.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
+            MenuStopAdhan.Visibility = playing;
+            MenuStopAdhanSeparator.Visibility = playing;
+        }
 
         // ── Appearance ─────────────────────────────────────────────────────────
 
@@ -513,6 +530,8 @@ namespace GoPray
             SubLineRow.Visibility = compact || countdownOnly ? Visibility.Collapsed : Visibility.Visible;
 
             Actions.Visibility = settings.WidgetShowActions ? Visibility.Visible : Visibility.Collapsed;
+            ProgressTrack.Visibility = settings.WidgetShowProgress ? Visibility.Visible : Visibility.Collapsed;
+            _lastProgress = -1;
 
             MainRow.Margin = countdownOnly
                 ? new Thickness(12, 7, settings.WidgetShowActions ? 6 : 12, 7)
@@ -537,8 +556,14 @@ namespace GoPray
                 _ => Localization.T("S_TooltipLoading")
             };
 
-            CompactRoot.ToolTip = caveat.Length > 0 ? $"{tooltip}\n{caveat}" : tooltip;
+            if (caveat.Length > 0) tooltip += $"\n{caveat}";
+
+            var paused = PrayerService.PausedLabel();
+            if (paused.Length > 0) tooltip += "\n" + paused;
+
+            CompactRoot.ToolTip = tooltip;
             StatusIcon.Visibility = caveat.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            PausedIcon.Visibility = paused.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             UpdateSubLine(service);
         }
@@ -600,6 +625,7 @@ namespace GoPray
             }
 
             UpdateSubLine(service, snapshot);
+            UpdateProgress(snapshot);
         }
 
         /// <summary>Under a minute the countdown turns critical — the last call to get moving.</summary>
@@ -611,6 +637,22 @@ namespace GoPray
             _imminent = imminent;
 
             Countdown.Foreground = imminent ? Ui.Theme(this, "SystemFillColorCriticalBrush") : _goldBrush;
+            ProgressFill.Fill = Countdown.Foreground;
+        }
+
+        private double _lastProgress = -1;
+
+        /// <summary>Moves the progress line. A card a few hundred pixels wide cannot show a change
+        /// smaller than a pixel, so anything under that is not worth a render.</summary>
+        private void UpdateProgress(PrayerSnapshot snapshot)
+        {
+            if (ProgressTrack.Visibility != Visibility.Visible) return;
+
+            double progress = snapshot.Progress(DateTime.Now);
+            if (Math.Abs(progress - _lastProgress) < 0.002) return;
+
+            _lastProgress = progress;
+            ProgressScale.ScaleX = progress;
         }
 
         private void UpdateSubLine(PrayerService service, PrayerSnapshot? snapshot = null)

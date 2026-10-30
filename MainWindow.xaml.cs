@@ -97,6 +97,9 @@ namespace GoPray
         private bool _suppressSettingEvents;
         private bool _appExiting;
         private bool _subscribed;
+        /// <summary>Which day the timetable shows: 0 is today, 1 tomorrow, as far ahead as the
+        /// cached timetable reaches. Back to today every time the window opens.</summary>
+        private int _dayOffset;
 
         public MainWindow()
         {
@@ -117,12 +120,16 @@ namespace GoPray
             // Tunnelling, so the shortcut capture sees the keystroke before the focused control
             // turns it into a click, a caret move or a combo-box jump.
             PreviewKeyDown += OnPreviewKeyDownForHotkey;
+
+            // Bubbling, so a focused text box or an open drop-down gets its keys first.
+            KeyDown += OnShortcutKeyDown;
         }
 
         private void OnLanguageChanged()
         {
             _listSignature = "";
             BuildPrayerAlertRows();
+            UpdateDayNavIcons();
             OnDataChanged();
             RebuildList(PrayerService.Instance.Snapshot);
         }
@@ -144,6 +151,7 @@ namespace GoPray
                 PrayerService.Instance.Ticked += OnTick;
             }
 
+            UpdateDayNavIcons();
             OnDataChanged();
             RebuildList(PrayerService.Instance.Snapshot);
         }
@@ -228,6 +236,7 @@ namespace GoPray
                 ? "AccentTextFillColorPrimaryBrush"
                 : "TextFillColorTertiaryBrush");
 
+            UpdateDayHeader();
             _listSignature = "";
             RebuildList(PrayerService.Instance.Snapshot);
         }
@@ -246,6 +255,14 @@ namespace GoPray
             {
                 PlaceWindow();
                 if (PrayerService.Instance.Settings.OnboardingComplete) LoadSettingsControls();
+
+                if (_dayOffset != 0)
+                {
+                    _dayOffset = 0;
+                    UpdateDayHeader();
+                    _listSignature = "";
+                    RebuildList(PrayerService.Instance.Snapshot);
+                }
             }
 
             Navigate(view);
@@ -415,7 +432,8 @@ namespace GoPray
 
             var location = service.Settings.LocationLabel();
             LocationText.Text = location;
-            HijriText.Text = PrayerService.HijriToday();
+            UpdateDayHeader();
+            UpdatePausedBanner();
 
             // Most mosque names on Mawaqit are Arabic. In the Naskh face they read as the name on
             // the mosque's own sign; in Segoe UI, as a form field. A Latin name keeps the UI face.
@@ -445,6 +463,7 @@ namespace GoPray
             _listSignature = "";
             RebuildList(service.Snapshot);
             UpdateSourceSummary();
+            FitToday();
         }
 
         /// <summary>
@@ -580,11 +599,12 @@ namespace GoPray
             FadeInView(SettingsView);
         }
 
-        private void Share_Click(object sender, RoutedEventArgs e)
+        private async void Share_Click(object sender, RoutedEventArgs e)
         {
+            if (!await TrySetClipboardAsync(Localization.T("S_ShareText"))) return;
+
             try
             {
-                Clipboard.SetText(Localization.T("S_ShareText"));
                 ShareButton.Content = Localization.T("S_Copied");
 
                 var reset = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -645,7 +665,18 @@ namespace GoPray
         private void RebuildList(PrayerSnapshot snapshot)
         {
             var service = PrayerService.Instance;
-            var data = service.Today;
+
+            // A browsed day the timetable no longer reaches (a source change, a trim at midnight)
+            // falls back to today rather than leaving an empty card.
+            if (_dayOffset != 0 && service.Timetable?.For(DateTime.Today.AddDays(_dayOffset)) == null)
+            {
+                _dayOffset = 0;
+                UpdateDayHeader();
+            }
+
+            var date = DateTime.Today.AddDays(_dayOffset);
+            bool isToday = _dayOffset == 0;
+            var data = isToday ? service.Today : service.Timetable?.For(date);
             if (data == null)
             {
                 // Dropped on purpose when the source changes. Returning early here left the
@@ -660,16 +691,18 @@ namespace GoPray
 
             // One row is "current": the prayer whose congregation is still to start, or failing
             // that the next adhan. That is the only row that gets a second line.
-            bool awaiting = snapshot.AwaitingIqamah;
-            string current = awaiting ? snapshot.IqamahPrayer
+            // Another day has no "current" prayer and nothing in it has passed yet.
+            bool awaiting = isToday && snapshot.AwaitingIqamah;
+            string current = !isToday ? ""
+                           : awaiting ? snapshot.IqamahPrayer
                            : snapshot.NextIsTomorrow ? ""
                            : snapshot.NextName;
             var wait = awaiting ? snapshot.IqamahRemaining : snapshot.Remaining;
-            int minutesLeft = (int)Math.Ceiling(Math.Max(0, wait.TotalMinutes));
+            int minutesLeft = isToday ? (int)Math.Ceiling(Math.Max(0, wait.TotalMinutes)) : 0;
 
             var signature = string.Join('|', current, awaiting, service.Settings.Is24Hour,
-                service.Settings.ShowIqamah, Localization.Current,
-                service.Timetable?.FetchedAt.Ticks ?? 0, DateTime.Today.DayOfYear, minutesLeft);
+                service.Settings.ShowIqamah, service.Settings.ShowNightTimes, Localization.Current,
+                service.Timetable?.FetchedAt.Ticks ?? 0, DateTime.Today.DayOfYear, _dayOffset, minutesLeft);
 
             if (signature == _listSignature) return;
             _listSignature = signature;
@@ -690,9 +723,25 @@ namespace GoPray
             foreach (var (name, time) in data.GetAllForDay())
             {
                 bool isCurrent = name == current;
-                bool isPast = !isCurrent && PrayerService.IsPast(time, now);
-                bool isSunrise = name == "Sunrise";
+                bool isPast = isToday && !isCurrent && PrayerService.IsPast(time, now);
+                AddRow(name, time, isCurrent, isPast, secondary: name == "Sunrise");
+            }
 
+            // Tonight's, measured from this day's Maghrib — styled like Sunrise: times to know,
+            // not prayers the countdown runs to.
+            if (service.Settings.ShowNightTimes && service.NightTimes(date) is { } night)
+            {
+                AddRow("Midnight", PrayerService.RawClock(night.Midnight), false,
+                    isToday && night.Midnight <= now, secondary: true);
+                AddRow("LastThird", PrayerService.RawClock(night.LastThird), false,
+                    isToday && night.LastThird <= now, secondary: true);
+            }
+
+            PrayerList.ItemsSource = rows;
+            FitToday();
+
+            void AddRow(string name, string time, bool isCurrent, bool isPast, bool secondary)
+            {
                 rows.Add(new PrayerRowView
                 {
                     Name = Localization.Prayer(name),
@@ -702,7 +751,7 @@ namespace GoPray
                     RowBackground = isCurrent ? goldWash : Brushes.Transparent,
                     Foreground = isCurrent ? gold
                                : isPast ? textDisabled
-                               : isSunrise ? textSecondary
+                               : secondary ? textSecondary
                                : textPrimary,
                     ArabicForeground = isCurrent ? gold
                                      : isPast ? textDisabled
@@ -711,8 +760,244 @@ namespace GoPray
                     MarkerVisibility = isCurrent ? Visibility.Visible : Visibility.Collapsed
                 });
             }
+        }
 
-            PrayerList.ItemsSource = rows;
+        // ── Day browsing ───────────────────────────────────────────────────────
+
+        /// <summary>
+        /// The date line and the chevrons around it. Today reads exactly as it always has — the
+        /// Hijri date alone; any other day leads with its weekday so it cannot be mistaken for
+        /// today, in the accent so it is noticed at a glance.
+        /// </summary>
+        private void UpdateDayHeader()
+        {
+            var service = PrayerService.Instance;
+            var date = DateTime.Today.AddDays(_dayOffset);
+            int offset = Math.Clamp(service.Settings.HijriOffset, -PrayerService.MaxHijriOffset, PrayerService.MaxHijriOffset);
+            var hijri = PrayerService.HijriFor(date, offset);
+
+            if (_dayOffset == 0)
+            {
+                HijriText.Text = hijri;
+                HijriText.ClearValue(ForegroundProperty);
+                HijriText.Cursor = null;
+                HijriText.ToolTip = null;
+            }
+            else
+            {
+                var day = _dayOffset == 1
+                    ? Localization.T("S_DayTomorrow")
+                    : date.ToString("ddd d MMM", Localization.DateCulture);
+                HijriText.Text = hijri.Length > 0 ? $"{day} · {hijri}" : day;
+                HijriText.Foreground = AppearanceService.GoldBrush;
+                HijriText.Cursor = System.Windows.Input.Cursors.Hand;
+                HijriText.SetResourceReference(ToolTipProperty, "S_BackToToday");
+            }
+
+            PrevDayButton.Visibility = _dayOffset > 0 ? Visibility.Visible : Visibility.Hidden;
+            NextDayButton.Visibility = service.Timetable?.For(date.AddDays(1)) != null
+                ? Visibility.Visible
+                : Visibility.Hidden;
+        }
+
+        /// <summary>Moves the timetable by <paramref name="delta"/> days, within what is cached.</summary>
+        private void StepDay(int delta)
+        {
+            int target = Math.Max(0, _dayOffset + delta);
+            if (target == _dayOffset) return;
+            if (target != 0 && PrayerService.Instance.Timetable?.For(DateTime.Today.AddDays(target)) == null) return;
+
+            _dayOffset = target;
+            UpdateDayHeader();
+            _listSignature = "";
+            RebuildList(PrayerService.Instance.Snapshot);
+            Ui.FadeIn(PrayerCard, PrayerService.Instance.Settings.AnimationsEnabled);
+        }
+
+        private void PrevDay_Click(object sender, RoutedEventArgs e) => StepDay(-1);
+        private void NextDay_Click(object sender, RoutedEventArgs e) => StepDay(1);
+        private void DayLabel_Click(object sender, MouseButtonEventArgs e) => StepDay(-_dayOffset);
+
+        /// <summary>
+        /// Icon glyphs are not mirrored by a right-to-left layout, only their positions are. In
+        /// Arabic the "previous" button sits on the right, and has to point right to say so.
+        /// </summary>
+        private void UpdateDayNavIcons()
+        {
+            bool rtl = FlowDirection == System.Windows.FlowDirection.RightToLeft;
+            PrevDayIcon.Symbol = rtl ? SymbolRegular.ChevronRight24 : SymbolRegular.ChevronLeft24;
+            NextDayIcon.Symbol = rtl ? SymbolRegular.ChevronLeft24 : SymbolRegular.ChevronRight24;
+        }
+
+        /// <summary>
+        /// Grows the window to fit the timetable when it outgrows the default height — a Friday
+        /// with Jumu'ah, the night times, the pause banner — and never shrinks it below that
+        /// default, which the settings page is laid out for.
+        /// </summary>
+        private void FitToday()
+        {
+            if (TodayView.Visibility != Visibility.Visible) return;
+
+            Dispatcher.BeginInvoke(() =>
+            {
+                double width = ActualWidth > 0 ? ActualWidth : Width;
+                TodayView.Measure(new Size(width, double.PositiveInfinity));
+                double needed = Math.Ceiling(TodayView.DesiredSize.Height + ExpandedHeaderHeight);
+                double target = Math.Max(DefaultHeight, needed);
+
+                if (Math.Abs(Height - target) >= 1) Height = target;
+            }, DispatcherPriority.Loaded);
+        }
+
+        private const double DefaultHeight = 420;
+        /// <summary>The close-button header above the views.</summary>
+        private const double ExpandedHeaderHeight = 32;
+
+        // ── Paused alerts ──────────────────────────────────────────────────────
+
+        private void UpdatePausedBanner()
+        {
+            var label = PrayerService.PausedLabel();
+            PausedBanner.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            PausedText.Text = label;
+        }
+
+        private void ResumeAlerts_Click(object sender, RoutedEventArgs e) => App.Host.ResumeAlerts();
+
+        // ── Copy ───────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// The day on screen as plain text: heading, date, one line per time. The clock's
+        /// direction marks are stripped — they keep "5:30 PM" in order inside an Arabic layout, but
+        /// pasted into a chat they arrive as stray boxes.
+        /// </summary>
+        private async void CopyTimes_Click(object sender, RoutedEventArgs e)
+        {
+            var service = PrayerService.Instance;
+            var settings = service.Settings;
+            var date = DateTime.Today.AddDays(_dayOffset);
+            var data = service.Timetable?.For(date);
+            if (data == null) return;
+
+            var text = new System.Text.StringBuilder();
+            text.AppendLine(settings.LocationLabel());
+
+            int offset = Math.Clamp(settings.HijriOffset, -PrayerService.MaxHijriOffset, PrayerService.MaxHijriOffset);
+            var hijri = PrayerService.HijriFor(date, offset);
+            var gregorian = date.ToString("dddd d MMMM yyyy", Localization.DateCulture);
+            text.AppendLine(hijri.Length > 0 ? $"{gregorian} · {hijri}" : gregorian);
+            text.AppendLine();
+
+            foreach (var (name, time) in data.GetAllForDay())
+            {
+                var line = $"{Localization.Prayer(name)}: {PrayerService.FormatClock(time, settings.Is24Hour)}";
+                var iqamah = settings.ShowIqamah ? data.IqamahFor(name) : "";
+                if (iqamah.Length > 0)
+                    line += $" ({Localization.T("S_Iqamah", PrayerService.FormatClock(iqamah, settings.Is24Hour))})";
+                text.AppendLine(line);
+            }
+
+            if (settings.ShowNightTimes && service.NightTimes(date) is { } night)
+            {
+                text.AppendLine($"{Localization.Prayer("Midnight")}: {PrayerService.FormatClock(PrayerService.RawClock(night.Midnight), settings.Is24Hour)}");
+                text.AppendLine($"{Localization.Prayer("LastThird")}: {PrayerService.FormatClock(PrayerService.RawClock(night.LastThird), settings.Is24Hour)}");
+            }
+
+            if (!await TrySetClipboardAsync(text.ToString().TrimEnd().Replace("⁦", "").Replace("⁩", "")))
+                return;
+
+            try
+            {
+                CopyIcon.Symbol = SymbolRegular.Checkmark24;
+                CopyButton.ToolTip = Localization.T("S_Copied");
+                Ui.RunAfter(TimeSpan.FromSeconds(1.5), () =>
+                {
+                    CopyIcon.Symbol = SymbolRegular.Copy24;
+                    CopyButton.SetResourceReference(ToolTipProperty, "S_CopyTimes");
+                });
+            }
+            catch (Exception ex) { App.LogError(ex); }
+        }
+
+        /// <summary>
+        /// The clipboard is a single system-wide lock, and clipboard history, password managers and
+        /// remote-desktop sessions all grab it briefly. WPF throws CLIPBRD_E_CANT_OPEN the moment it
+        /// finds the lock taken, so a copy that happened to land in someone else's few milliseconds
+        /// silently did nothing. A handful of short retries rides that out.
+        /// </summary>
+        private static async System.Threading.Tasks.Task<bool> TrySetClipboardAsync(string text)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetDataObject(text, copy: true);
+                    return true;
+                }
+                catch (System.Runtime.InteropServices.COMException) when (attempt < 5)
+                {
+                    await System.Threading.Tasks.Task.Delay(60);
+                }
+                catch (Exception ex)
+                {
+                    App.LogError(ex);
+                    return false;
+                }
+            }
+        }
+
+        // ── Keyboard ───────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Esc steps back (support → settings → today → closed), F5 refreshes, Ctrl+, opens
+        /// settings, and the arrows and Home browse days. The arrows follow the reading direction:
+        /// in Arabic, left is the next day.
+        /// </summary>
+        private void OnShortcutKeyDown(object sender, KeyEventArgs e)
+        {
+            if (_capturingHotkey || !PrayerService.Instance.Settings.OnboardingComplete) return;
+
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            var modifiers = Keyboard.Modifiers;
+            bool typing = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+            bool onToday = TodayView.Visibility == Visibility.Visible;
+
+            switch (key)
+            {
+                case Key.Escape when modifiers == ModifierKeys.None:
+                    // A search in progress is cleared first; Esc again leaves.
+                    if (Keyboard.FocusedElement is System.Windows.Controls.TextBox { Text.Length: > 0 } box)
+                        box.Text = "";
+                    else if (SupportView.Visibility == Visibility.Visible)
+                        CloseSupport_Click(this, e);
+                    else if (SettingsView.Visibility == Visibility.Visible)
+                        Navigate(MainView.Today);
+                    else
+                        Dismiss();
+                    break;
+
+                case Key.F5:
+                    _ = PrayerService.Instance.ForceRefreshAsync();
+                    break;
+
+                case Key.OemComma when modifiers == ModifierKeys.Control:
+                    Navigate(MainView.Settings);
+                    break;
+
+                case Key.Left or Key.Right when onToday && !typing && modifiers == ModifierKeys.None:
+                    bool rtl = FlowDirection == System.Windows.FlowDirection.RightToLeft;
+                    StepDay((key == Key.Right) != rtl ? 1 : -1);
+                    break;
+
+                case Key.Home when onToday && !typing && modifiers == ModifierKeys.None:
+                    StepDay(-_dayOffset);
+                    break;
+
+                default:
+                    return;
+            }
+
+            e.Handled = true;
         }
 
         /// <summary>
@@ -771,6 +1056,8 @@ namespace GoPray
             SelectByTag(WidgetLayoutCombo, settings.WidgetLayout);
             SelectByTag(WidgetTextSizeCombo, settings.WidgetTextSize);
             WidgetActionsToggle.IsChecked = settings.WidgetShowActions;
+            WidgetProgressToggle.IsChecked = settings.WidgetShowProgress;
+            NightTimesToggle.IsChecked = settings.ShowNightTimes;
 
             SelectByTag(LanguageCombo, settings.Language);
             SelectByTag(HijriOffsetCombo, settings.HijriOffset.ToString(CultureInfo.InvariantCulture));
@@ -947,6 +1234,8 @@ namespace GoPray
                 settings.Method = (CalculationMethod)m;
 
             settings.WidgetShowActions = WidgetActionsToggle.IsChecked == true;
+            settings.WidgetShowProgress = WidgetProgressToggle.IsChecked == true;
+            settings.ShowNightTimes = NightTimesToggle.IsChecked == true;
             settings.ShowIqamah = IqamahToggle.IsChecked == true;
             settings.CheckForUpdates = UpdatesToggle.IsChecked == true;
 
@@ -988,9 +1277,10 @@ namespace GoPray
 
             // The Hijri line and the iqamah column are both rebuilt from settings rather than
             // from the tick, so they need an explicit nudge.
-            HijriText.Text = PrayerService.HijriToday();
+            UpdateDayHeader();
             _listSignature = "";
             RebuildList(PrayerService.Instance.Snapshot);
+            FitToday();
         }
 
         private void WidgetToggle_Click(object sender, RoutedEventArgs e)

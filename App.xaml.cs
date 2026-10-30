@@ -129,7 +129,8 @@ namespace GoPray
             // The tray menu is built once and cached; its headers are plain strings, not resource
             // references, so it has to be thrown away and rebuilt in the new language.
             if (_trayMenu != null) { _trayMenu.IsOpen = false; _trayMenu = null; }
-            if (_tray != null) _tray.Text = Localization.T("S_AppName");
+            _trayTip = "";
+            UpdateTrayTip(PrayerService.Instance.Snapshot);
         }
 
         /// <summary>Applies a language chosen in settings, and stores it.</summary>
@@ -242,11 +243,11 @@ namespace GoPray
             try
             {
                 EnsureMenuHost();
-                _trayMenu ??= BuildTrayMenu();
 
-                // Labels reflect current state each time it opens.
-                ((MenuItem)_trayMenu.Items[1]).Header = Localization.T(
-                    _widget is { IsCardVisible: true } ? "S_HideWidget" : "S_ShowWidget");
+                // Rebuilt on every open: several entries depend on live state (widget shown, alerts
+                // paused, adhan playing), and a handful of menu items costs nothing to make.
+                if (_trayMenu != null) _trayMenu.IsOpen = false;
+                _trayMenu = BuildTrayMenu();
 
                 var cursor = WindowInterop.CursorPosition(_menuHost!);
 
@@ -284,10 +285,32 @@ namespace GoPray
         {
             var menu = new ContextMenu { StaysOpen = false };
 
+            // Only while it is actually playing: with the overlay off there is nothing on screen
+            // to click, and this was the one way to silence an adhan that had already started.
+            if (AdhanSoundService.IsPlaying)
+            {
+                menu.Items.Add(Item(Localization.T("S_StopAdhan"), StopAdhan));
+                menu.Items.Add(new Separator());
+            }
+
             menu.Items.Add(Item(Localization.T("S_Open"), () => ShowMain(MainView.Today)));
-            menu.Items.Add(Item(Localization.T("S_HideWidget"), ToggleWidget));
+            menu.Items.Add(Item(Localization.T(
+                _widget is { IsCardVisible: true } ? "S_HideWidget" : "S_ShowWidget"), ToggleWidget));
             menu.Items.Add(Item(Localization.T("S_RefreshTimes"), () => _ = PrayerService.Instance.ForceRefreshAsync()));
             menu.Items.Add(new Separator());
+
+            var settings = PrayerService.Instance.Settings;
+            if (settings.AlertsPaused)
+            {
+                menu.Items.Add(Item(Localization.T("S_ResumeAlerts"), ResumeAlerts));
+            }
+            else
+            {
+                var pause = new MenuItem { Header = Localization.T("S_PauseAlerts") };
+                pause.Items.Add(Item(Localization.T("S_PauseHour"), () => PauseAlerts(TimeSpan.FromHours(1))));
+                pause.Items.Add(Item(Localization.T("S_PauseTomorrow"), () => PauseAlerts(null)));
+                menu.Items.Add(pause);
+            }
             menu.Items.Add(Item(Localization.T("S_Settings"), () => ShowMain(MainView.Settings)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(Localization.T("S_Quit"), Quit));
@@ -300,6 +323,73 @@ namespace GoPray
                 item.Click += (_, _) => action();
                 return item;
             }
+        }
+
+        /// <summary>
+        /// The tray icon's hover text: the next prayer and how long until it, with the pause noted
+        /// underneath. Rewritten only when it changes — at most once a minute.
+        /// </summary>
+        private void UpdateTrayTip(PrayerSnapshot snapshot)
+        {
+            if (_tray == null) return;
+
+            var settings = PrayerService.Instance.Settings;
+            var tip = Localization.T("S_AppName");
+
+            if (snapshot.HasData)
+            {
+                var wait = snapshot.AwaitingIqamah ? snapshot.IqamahRemaining : snapshot.Remaining;
+                int minutes = (int)Math.Ceiling(Math.Max(0, wait.TotalMinutes));
+                var what = snapshot.AwaitingIqamah
+                    ? Localization.T("S_IqamahOf", Localization.Prayer(snapshot.IqamahPrayer))
+                    : Localization.Prayer(snapshot.NextName);
+                var at = PrayerService.FormatClock(
+                    snapshot.AwaitingIqamah ? snapshot.IqamahTimeRaw : snapshot.NextTimeRaw, settings.Is24Hour);
+
+                tip = $"{what} {at} · {Localization.Wait(minutes)}";
+            }
+
+            var paused = PrayerService.PausedLabel();
+            if (paused.Length > 0) tip += "\n" + paused;
+
+            // NotifyIcon refuses anything over 127 characters outright.
+            if (tip.Length > 127) tip = tip[..127];
+            if (tip == _trayTip) return;
+            _trayTip = tip;
+
+            try { _tray.Text = tip; } catch { }
+        }
+
+        private string _trayTip = "";
+
+        // ── Pausing ────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Silences alerts for <paramref name="length"/>, or until midnight when null. Anything
+        /// already sounding stops too — pausing in the middle of an adhan should not leave it
+        /// playing to the end.
+        /// </summary>
+        public void PauseAlerts(TimeSpan? length)
+        {
+            var until = length is { } span ? DateTime.Now + span : DateTime.Today.AddDays(1);
+            PrayerService.Instance.PauseAlerts(until);
+            StopAdhan();
+            RefreshMainSettings();
+            UpdateTrayTip(PrayerService.Instance.Snapshot);
+        }
+
+        public void ResumeAlerts()
+        {
+            PrayerService.Instance.PauseAlerts(null);
+            RefreshMainSettings();
+            UpdateTrayTip(PrayerService.Instance.Snapshot);
+        }
+
+        /// <summary>Stops the adhan, and the overlay with it if one is up.</summary>
+        public void StopAdhan()
+        {
+            if (_overlay != null) _overlay.Dismiss();
+            else if (AdhanSoundService.IsPlaying) AdhanSoundService.FadeOutAndStop();
         }
 
         private void ShowBalloon(string title, string message)
@@ -470,7 +560,7 @@ namespace GoPray
         private void OnPrayerReminder(string prayer, string time, int minutes)
         {
             var settings = PrayerService.Instance.Settings;
-            if (!settings.AlertFor(prayer).Enabled) return;
+            if (!settings.AlertFor(prayer).Enabled || settings.AlertsPaused) return;
 
             ShowBalloon(Localization.T("S_PrayerInMinutes", Localization.Prayer(prayer), minutes),
                 PrayerService.FormatClock(time, settings.Is24Hour));
@@ -497,6 +587,8 @@ namespace GoPray
 
         private void OnTicked(PrayerSnapshot snapshot)
         {
+            UpdateTrayTip(snapshot);
+
             var settings = PrayerService.Instance.Settings;
             if (!settings.DiscordRpcEnabled) return;
 
