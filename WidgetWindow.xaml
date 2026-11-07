@@ -36,6 +36,9 @@
                 <!-- Shown only while the adhan is actually playing. -->
                 <MenuItem x:Name="MenuStopAdhan" Header="{DynamicResource S_StopAdhan}"
                           Click="MenuStopAdhan_Click" Visibility="Collapsed"/>
+                <MenuItem x:Name="MenuRecitationToggle" Click="MenuRecitationToggle_Click" Visibility="Collapsed"/>
+                <MenuItem x:Name="MenuRecitationStop" Header="{DynamicResource S_StopRecitation}"
+                          Click="MenuRecitationStop_Click" Visibility="Collapsed"/>
                 <Separator x:Name="MenuStopAdhanSeparator" Visibility="Collapsed"/>
                 <MenuItem Header="{DynamicResource S_Open}" Click="MenuOpen_Click"/>
                 <MenuItem Header="{DynamicResource S_Tasbih}" Click="MenuTasbih_Click"/>
@@ -79,10 +82,10 @@
             </EventTrigger>
         </Grid.Triggers>
 
-        <Grid>
-            <Grid.LayoutTransform>
+        <StackPanel>
+            <StackPanel.LayoutTransform>
                 <ScaleTransform x:Name="ContentScale"/>
-            </Grid.LayoutTransform>
+            </StackPanel.LayoutTransform>
             <Grid x:Name="MainRow" Margin="13,8,6,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="LabelColumn" Width="100"/>
@@ -150,6 +153,44 @@
                     </ui:Button>
                 </StackPanel>
             </Grid>
-        </Grid>
+
+            <!-- While the Quran is being recited (or paused): what, and the controls. Folds away
+                 on Stop. Clicking the title opens the reader at the ayah being recited. -->
+            <Border x:Name="RecitationRow" Visibility="Collapsed" BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                <Grid Margin="6,2,6,3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ui:Button x:Name="RecitationTitle" Appearance="Transparent" BorderThickness="0"
+                               CornerRadius="10" Padding="6,3" MinWidth="0" MinHeight="0"
+                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                               Click="RecitationTitle_Click" ToolTip="{DynamicResource S_OpenReader}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon x:Name="RecitationIcon" Symbol="BookOpen24" FontSize="12"
+                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="RecitationText" FontSize="11.5" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="150"/>
+                        </StackPanel>
+                    </ui:Button>
+                    <ui:Button x:Name="RecitationPlayButton" Grid.Column="1" Appearance="Transparent"
+                               BorderThickness="0" CornerRadius="12" Padding="5" MinWidth="0" MinHeight="0"
+                               Click="RecitationToggle_Click">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon x:Name="RecitationPlayIcon" Symbol="Pause24" Filled="True" FontSize="13"/>
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Grid.Column="2" Appearance="Transparent" BorderThickness="0" CornerRadius="12"
+                               Padding="5" MinWidth="0" MinHeight="0"
+                               Click="RecitationStop_Click" ToolTip="{DynamicResource S_StopRecitation}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Stop24" Filled="True" FontSize="13"/>
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </Grid>
+            </Border>
+        </StackPanel>
     </Grid>
 </ui:FluentWindow>

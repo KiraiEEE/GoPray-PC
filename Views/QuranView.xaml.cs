@@ -89,14 +89,9 @@ namespace GoPray.Views
         }
 
         private static bool Arabic => Localization.Current == "ar";
-        private static string SurahTitle(SurahInfo s) => Arabic ? StripSurahWord(s.Name) : s.EnglishName;
+        private static string SurahTitle(SurahInfo s) => QuranService.DisplayName(s);
 
-        /// <summary>"سُورَةُ البَقَرَةِ" → "البَقَرَةِ": the list already says these are surahs.</summary>
-        private static string StripSurahWord(string name)
-        {
-            int space = name.IndexOf(' ');
-            return name.StartsWith("سُ") && space > 0 ? name[(space + 1)..] : name;
-        }
+        private int _followedSurah;
 
         private static string SurahGlyph(int number) => $"surah{number:000}";
 
@@ -190,6 +185,13 @@ namespace GoPray.Views
 
         private void UpdateContinue()
         {
+            if (QuranPlayer.IsActive && !_showBookmarks)
+            {
+                ContinueButton.Content = Localization.T("S_QuranNowReciting", QuranPlayer.SurahName, QuranPlayer.CurrentAyah);
+                ContinueButton.Visibility = Visibility.Visible;
+                return;
+            }
+
             var settings = PrayerService.Instance.Settings;
             var surah = _surahs.FirstOrDefault(s => s.Number == settings.QuranLastSurah);
             if (surah == null || _showBookmarks) { ContinueButton.Visibility = Visibility.Collapsed; return; }
@@ -217,6 +219,8 @@ namespace GoPray.Views
 
         private void Continue_Click(object sender, RoutedEventArgs e)
         {
+            if (QuranPlayer.IsActive) { _ = OpenSurahAsync(QuranPlayer.Surah, QuranPlayer.CurrentAyah); return; }
+
             var settings = PrayerService.Instance.Settings;
             var surah = _surahs.FirstOrDefault(s => s.Number == settings.QuranLastSurah);
             if (surah != null) _ = OpenAsync(surah, Math.Max(1, settings.QuranLastAyah));
@@ -224,7 +228,18 @@ namespace GoPray.Views
 
         // ── Reader ─────────────────────────────────────────────────────────────
 
-        /// <summary>Opens a surah, or the one being recited if the player is mid-surah.</summary>
+        public async Task OpenSurahAsync(int number, int ayah)
+        {
+            if (_surah?.Number == number && IsReading && _ayahs != null) { ScrollToAyah(ayah, nearTop: false); return; }
+            try
+            {
+                if (_surahs.Count == 0) _surahs = await QuranService.GetSurahsAsync();
+                var info = _surahs.FirstOrDefault(s => s.Number == number);
+                if (info != null) await OpenAsync(info, ayah);
+            }
+            catch (Exception ex) { App.LogError(ex); }
+        }
+
         public async Task OpenAsync(SurahInfo surah, int ayah)
         {
             _load?.Cancel();
@@ -487,6 +502,15 @@ namespace GoPray.Views
 
         private void OnPlayerChanged()
         {
+            // The recitation carried on into the next surah: turn the page with it.
+            if (IsReading && _surah != null && QuranPlayer.IsActive && QuranPlayer.Surah == _surah.Number + 1
+                && _followedSurah == _surah.Number)
+            {
+                _ = OpenSurahAsync(QuranPlayer.Surah, 1);
+            }
+            if (QuranPlayer.IsActive) _followedSurah = QuranPlayer.Surah;
+            if (!IsReading) UpdateContinue();
+
             bool here = PlayerOnThisSurah;
             bool playing = here && QuranPlayer.IsPlaying;
 

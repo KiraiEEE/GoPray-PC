@@ -90,9 +90,11 @@ namespace GoPray
                 Localization.Changed += OnLanguageChanged;
                 PrayerService.Instance.Changed += OnDataChanged;
                 PrayerService.Instance.Ticked += OnTick;
+                QuranPlayer.Changed += UpdateRecitation;
             }
 
             ApplyPalette();
+            UpdateRecitation();
             OnDataChanged();
             OnTick(PrayerService.Instance.Snapshot);
         }
@@ -121,6 +123,7 @@ namespace GoPray
             AppearanceService.Register(this);
             UpdatePinVisual();
             ApplyPalette();
+            UpdateRecitation();
         }
 
         private void ApplyPalette()
@@ -134,6 +137,7 @@ namespace GoPray
         private void OnLanguageChanged()
         {
             _lastName = _lastCountdown = _lastSubLine = "";
+            UpdateRecitation();
             OnDataChanged();
             OnTick(PrayerService.Instance.Snapshot);
         }
@@ -447,7 +451,50 @@ namespace GoPray
 
             var playing = AdhanSoundService.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
             MenuStopAdhan.Visibility = playing;
-            MenuStopAdhanSeparator.Visibility = playing;
+
+            var reciting = QuranPlayer.IsActive ? Visibility.Visible : Visibility.Collapsed;
+            MenuRecitationToggle.Visibility = reciting;
+            MenuRecitationStop.Visibility = reciting;
+            MenuRecitationToggle.Header = Localization.T(QuranPlayer.IsPlaying ? "S_PauseRecitation" : "S_ResumeRecitation");
+
+            MenuStopAdhanSeparator.Visibility = AdhanSoundService.IsPlaying || QuranPlayer.IsActive
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // ── Recitation ─────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// The row under the countdown while a surah is playing or paused. Pause keeps it (with a
+        /// play button to carry on); Stop ends the session and the row folds away.
+        /// </summary>
+        private void UpdateRecitation()
+        {
+            bool active = QuranPlayer.IsActive;
+            RecitationRow.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            if (!active) return;
+
+            bool playing = QuranPlayer.IsPlaying;
+            var gold = AppearanceService.GoldBrush;
+
+            RecitationText.Text = QuranPlayer.IsLoading && playing
+                ? $"{QuranPlayer.SurahName} · …"
+                : $"{QuranPlayer.SurahName} · {QuranPlayer.CurrentAyah}";
+            RecitationText.Opacity = playing ? 1 : 0.6;
+            RecitationIcon.Foreground = playing ? gold : Ui.Theme(this, "TextFillColorSecondaryBrush");
+            RecitationText.MaxWidth = PrayerService.Instance.Settings.WidgetLayout == "Countdown" ? 70 : 150;
+
+            RecitationPlayIcon.Symbol = playing ? SymbolRegular.Pause24 : SymbolRegular.Play24;
+            RecitationPlayButton.ToolTip = Localization.T(playing ? "S_PauseRecitation" : "S_ResumeRecitation");
+        }
+
+        private void RecitationToggle_Click(object sender, RoutedEventArgs e) => QuranPlayer.Toggle();
+        private void RecitationStop_Click(object sender, RoutedEventArgs e) => QuranPlayer.Stop();
+        private void MenuRecitationToggle_Click(object sender, RoutedEventArgs e) => QuranPlayer.Toggle();
+        private void MenuRecitationStop_Click(object sender, RoutedEventArgs e) => QuranPlayer.Stop();
+
+        private void RecitationTitle_Click(object sender, RoutedEventArgs e)
+        {
+            if (QuranPlayer.IsActive) App.Host.ShowQuranAt(QuranPlayer.Surah, QuranPlayer.CurrentAyah);
         }
 
         // ── Appearance ─────────────────────────────────────────────────────────
@@ -478,6 +525,8 @@ namespace GoPray
             MainRow.Margin = countdownOnly
                 ? new Thickness(13, 7, settings.WidgetShowActions ? 6 : 13, 7)
                 : new Thickness(13, 8, settings.WidgetShowActions ? 6 : 13, 8);
+
+            UpdateRecitation();
 
             double scale = settings.WidgetScale();
             ContentScale.ScaleX = ContentScale.ScaleY = scale;

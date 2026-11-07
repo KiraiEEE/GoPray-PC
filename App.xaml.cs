@@ -33,6 +33,7 @@ namespace GoPray
         private Window? _menuHost;
         private DiscordRpcService? _discord;
         private readonly HotkeyService _hotkey = new();
+        private readonly MediaKeys _mediaKeys = new();
         private readonly DispatcherTimer _releaseMain = new() { Interval = ReleaseMainAfter };
 
         private WidgetWindow? _widget;
@@ -86,6 +87,9 @@ namespace GoPray
             SystemEvents.SessionSwitch += OnSessionSwitch;
 
             _releaseMain.Tick += (_, _) => ReleaseMain();
+
+            // Media keys belong to the recitation only while there is one.
+            QuranPlayer.Changed += () => _mediaKeys.SetClaimed(QuranPlayer.IsActive);
 
             _widget = new WidgetWindow();
 
@@ -435,6 +439,14 @@ namespace GoPray
 
         public void ShowMain(MainView view) => FullWindow.ShowAt(view);
 
+        /// <summary>Opens the reader on a surah at an ayah (the widget's recitation row).</summary>
+        public void ShowQuranAt(int surah, int ayah)
+        {
+            var window = FullWindow;
+            window.ShowAt(MainView.Quran);
+            window.OpenQuran(surah, ayah);
+        }
+
         public void CompleteOnboarding()
         {
             CreateTray();
@@ -546,6 +558,7 @@ namespace GoPray
             try { QuranPlayer.Stop(); } catch { }
             try { _discord?.Dispose(); } catch { }
             try { _hotkey.Dispose(); } catch { }
+            try { _mediaKeys.Dispose(); } catch { }
 
             if (_trayMenu != null) { _trayMenu.IsOpen = false; _trayMenu = null; }
             if (_menuHost != null) { try { _menuHost.Close(); } catch { } _menuHost = null; }

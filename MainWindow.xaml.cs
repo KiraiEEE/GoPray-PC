@@ -487,6 +487,8 @@ namespace GoPray
             }
         }
 
+        public void OpenQuran(int surah, int ayah) => _ = Quran.OpenSurahAsync(surah, ayah);
+
         private const double DefaultWidth = 360;
         private const double QuranWidth = 440;
 

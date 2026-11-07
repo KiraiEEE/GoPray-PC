@@ -147,7 +147,11 @@ namespace GoPray.Services
                 output.PlaybackStopped += (_, e) => Dispatch(() =>
                 {
                     if (e.Exception != null) App.LogError(e.Exception);
-                    if (generation == _generation) Stop();
+                    if (generation != _generation) return;
+
+                    // The surah ran to its end: carry straight on into the next one.
+                    if (e.Exception == null && playlist.Finished && Surah < 114) _ = ContinueAsync(Surah + 1, generation);
+                    else Stop();
                 });
                 output.Init(playlist);
                 output.Play();
@@ -164,6 +168,25 @@ namespace GoPray.Services
         }
 
         private static bool IsReady(string path) => File.Exists(path);
+
+        private static async Task ContinueAsync(int surah, int generation)
+        {
+            Release();
+            IsLoading = true;
+            Raise();
+            try
+            {
+                var info = (await QuranService.GetSurahsAsync()).FirstOrDefault(s => s.Number == surah);
+                var ayahs = await QuranService.GetSurahAsync(surah);
+                if (generation != _generation || info == null) return;
+                Play(surah, QuranService.DisplayName(info), ayahs, 0);
+            }
+            catch (Exception ex)
+            {
+                App.LogError(ex);
+                if (generation == _generation) Stop();
+            }
+        }
 
         /// <summary>The current ayah and the next few, fetched in order and never twice at once.</summary>
         private static void EnsureDownloads(Reciter reciter, int from)
@@ -233,6 +256,9 @@ namespace GoPray.Services
             public event Action? Waiting;
 
             public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+
+            /// <summary>Every ayah has played through.</summary>
+            public bool Finished { get { lock (_gate) return _index >= _files.Length; } }
 
             public Playlist(string[] files, int start)
             {

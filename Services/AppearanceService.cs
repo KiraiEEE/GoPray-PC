@@ -120,12 +120,11 @@ namespace GoPray.Services
         }
 
         /// <summary>
-        /// The full window shows the desktop through it (Acrylic) when Windows has transparency
-        /// on; small, always-visible surfaces keep Mica, which only tints with the wallpaper and
-        /// costs nothing to keep up to date as windows move behind it.
+        /// See-through (Acrylic) when Windows has transparency effects on, like the Start menu
+        /// and the taskbar; otherwise Mica. Follows the setting live.
         /// </summary>
         private static WindowBackdropType BackdropFor(Window window) =>
-            window is MainWindow && TransparencyEnabled ? WindowBackdropType.Acrylic : WindowBackdropType.Mica;
+            TransparencyEnabled ? WindowBackdropType.Acrylic : WindowBackdropType.Mica;
 
         private static void Style(Window window)
         {

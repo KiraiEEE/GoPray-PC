@@ -38,6 +38,15 @@ namespace GoPray.Services
 
         private static List<SurahInfo>? _surahs;
 
+        /// <summary>The surah's name in the interface language: "Al-Baqara", or "البَقَرَةِ"
+        /// without the "سُورَةُ" every Arabic name starts with.</summary>
+        public static string DisplayName(SurahInfo s)
+        {
+            if (Localization.Current != "ar") return s.EnglishName;
+            int space = s.Name.IndexOf(' ');
+            return s.Name.StartsWith("سُ") && space > 0 ? s.Name[(space + 1)..] : s.Name;
+        }
+
         public static async Task<List<SurahInfo>> GetSurahsAsync(CancellationToken token = default)
         {
             if (_surahs != null) return _surahs;

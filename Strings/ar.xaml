@@ -229,4 +229,6 @@
     <sys:String x:Key="S_PauseRecitation">إيقاف التلاوة مؤقتًا</sys:String>
     <sys:String x:Key="S_ResumeRecitation">متابعة التلاوة</sys:String>
     <sys:String x:Key="S_StopRecitation">إيقاف التلاوة</sys:String>
+    <sys:String x:Key="S_QuranNowReciting">تُتلى الآن {0} · {1}</sys:String>
+    <sys:String x:Key="S_OpenReader">فتح في القارئ</sys:String>
 </ResourceDictionary>
