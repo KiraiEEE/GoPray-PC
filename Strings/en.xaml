@@ -2,7 +2,7 @@
 
      Keys are S_ prefixed and referenced from XAML as {DynamicResource S_Key}; swapping this whole
      dictionary for another language retranslates the live UI without rebuilding a single window.
-     ar.xaml must carry the same key set — a missing key falls back to showing the key itself, which
+     ar.xaml must carry the same key set; a missing key falls back to showing the key itself, which
      is deliberately ugly so it gets noticed. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -44,7 +44,6 @@
     <!-- ── Widget ──────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_AppName">GoPray</sys:String>
     <sys:String x:Key="S_Loading">Loading…</sys:String>
-    <sys:String x:Key="S_Tomorrow">{0} tomorrow</sys:String>
     <sys:String x:Key="S_CantReach">Can't reach {0}</sys:String>
     <sys:String x:Key="S_TheService">the prayer times service</sys:String>
     <sys:String x:Key="S_WaitNow">now</sys:String>
@@ -83,13 +82,11 @@
 
     <!-- ── Today ───────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_TooltipLoading">Loading prayer times…</sys:String>
-    <sys:String x:Key="S_TooltipNoTimes">No prayer times — can't reach the timetable</sys:String>
-    <sys:String x:Key="S_TooltipCalculated">Can't reach {0} — showing calculated times, which may differ by a few minutes</sys:String>
-    <sys:String x:Key="S_TooltipStale">Couldn't refresh for over a day — showing saved times</sys:String>
+    <sys:String x:Key="S_TooltipNoTimes">No prayer times. Can't reach the timetable.</sys:String>
+    <sys:String x:Key="S_TooltipCalculated">Can't reach {0}, so these times are calculated and may be a few minutes off</sys:String>
+    <sys:String x:Key="S_TooltipStale">Couldn't refresh for over a day. Showing saved times.</sys:String>
     <sys:String x:Key="S_NoTimesTitle">No times available</sys:String>
-    <sys:String x:Key="S_NoTimesMessage">GoPray couldn't reach {0} and has nothing stored for today. It will keep trying.</sys:String>
-    <sys:String x:Key="S_DiscordOn">Discord presence is on — click to turn off</sys:String>
-    <sys:String x:Key="S_DiscordOff">Discord presence is off — click to turn on</sys:String>
+    <sys:String x:Key="S_NoTimesMessage">Couldn't reach {0} and there's nothing saved for today. Retrying in the background.</sys:String>
     <sys:String x:Key="S_PrevDay">Previous day</sys:String>
     <sys:String x:Key="S_NextDay">Next day</sys:String>
     <sys:String x:Key="S_BackToToday">Back to today</sys:String>
@@ -111,9 +108,8 @@
     <sys:String x:Key="S_CalculatedFor">Times calculated for {0}, {1}</sys:String>
     <sys:String x:Key="S_CalculationMethod">Calculation method</sys:String>
     <sys:String x:Key="S_CantFindMosque">Can't find your mosque?</sys:String>
-    <sys:String x:Key="S_SearchPlacesInstead">Search all places instead</sys:String>
     <sys:String x:Key="S_SearchMosquesAgain">Back to mosque search</sys:String>
-    <sys:String x:Key="S_PlacesHint">Searching every place on the map. Times for a place are calculated, not published by a mosque.</sys:String>
+    <sys:String x:Key="S_PlacesHint">Searching all places. Times for a place are calculated, not published by a mosque.</sys:String>
     <sys:String x:Key="S_Searching">Searching…</sys:String>
     <sys:String x:Key="S_NoMatches">No matches.</sys:String>
     <sys:String x:Key="S_SearchFailed">Couldn't search. Check your connection.</sys:String>
@@ -124,21 +120,21 @@
     <sys:String x:Key="S_WindowsNotification">Windows notification</sys:String>
     <sys:String x:Key="S_NotifyHint">Used when the overlay is turned off.</sys:String>
     <sys:String x:Key="S_RemindBefore">Early reminder (minutes)</sys:String>
-    <sys:String x:Key="S_RemindBeforeDesc">A quiet notification before each prayer, so there's time to get ready.</sys:String>
+    <sys:String x:Key="S_RemindBeforeDesc">A quiet notification before each prayer.</sys:String>
     <sys:String x:Key="S_ReminderOff">Off</sys:String>
     <sys:String x:Key="S_Preview">Preview</sys:String>
     <sys:String x:Key="S_EachPrayer">Each prayer</sys:String>
-    <sys:String x:Key="S_EachPrayerHint">Left switch alerts you at all; right switch lets it play the adhan.</sys:String>
+    <sys:String x:Key="S_EachPrayerHint">Turn alerts or the adhan off for single prayers.</sys:String>
     <sys:String x:Key="S_AlertOn">Alert</sys:String>
     <sys:String x:Key="S_SoundOn">Sound</sys:String>
     <sys:String x:Key="S_ShowIqamah">Show iqamah times</sys:String>
-    <sys:String x:Key="S_ShowIqamahDesc">When your mosque publishes when the congregation starts, show it for the upcoming prayer.</sys:String>
+    <sys:String x:Key="S_ShowIqamahDesc">If your mosque publishes it.</sys:String>
     <sys:String x:Key="S_NightTimes">Show night times</sys:String>
-    <sys:String x:Key="S_NightTimesDesc">Adds the middle of the night and the start of its last third, worked out from Maghrib to Fajr.</sys:String>
+    <sys:String x:Key="S_NightTimesDesc">Middle of the night and its last third, from Maghrib to Fajr.</sys:String>
 
     <!-- ── Settings: widget ────────────────────────────────────────────────── -->
     <sys:String x:Key="S_ShowOnDesktop">Show on desktop</sys:String>
-    <sys:String x:Key="S_KeepAboveDesc">Forces it above other windows, including full-screen apps, instead of the normal desktop layer.</sys:String>
+    <sys:String x:Key="S_KeepAboveDesc">Stays on top, but steps aside for full-screen video and games.</sys:String>
     <sys:String x:Key="S_Layout">Layout</sys:String>
     <sys:String x:Key="S_LayoutFull">Prayer, time, countdown</sys:String>
     <sys:String x:Key="S_LayoutCompact">Prayer and countdown</sys:String>
@@ -148,15 +144,13 @@
     <sys:String x:Key="S_SizeDefault">Default</sys:String>
     <sys:String x:Key="S_SizeLarge">Large</sys:String>
     <sys:String x:Key="S_PinExpand">Pin and expand buttons</sys:String>
-    <sys:String x:Key="S_PinExpandDesc">With these hidden, pin the widget from here instead.</sys:String>
     <sys:String x:Key="S_OpenAbove">Open the window above the widget</sys:String>
-    <sys:String x:Key="S_OpenAboveDesc">Turn off to reopen it wherever you last moved it.</sys:String>
+    <sys:String x:Key="S_OpenAboveDesc">Off: it reopens where you last left it.</sys:String>
     <sys:String x:Key="S_Clock24">24-hour clock</sys:String>
     <sys:String x:Key="S_Animations">Animations</sys:String>
     <sys:String x:Key="S_Hotkey">Global shortcut</sys:String>
-    <sys:String x:Key="S_HotkeyDesc">Shows or hides the widget from anywhere. Not set until you choose one.</sys:String>
+    <sys:String x:Key="S_HotkeyDesc">Shows or hides the widget from anywhere.</sys:String>
     <sys:String x:Key="S_HotkeyNone">Not set</sys:String>
-    <sys:String x:Key="S_HotkeySet">Set shortcut</sys:String>
     <sys:String x:Key="S_HotkeyPress">Press keys…</sys:String>
     <sys:String x:Key="S_HotkeyClearTip">Clear shortcut</sys:String>
     <sys:String x:Key="S_HotkeyTaken">That shortcut is already used by another app.</sys:String>
@@ -170,17 +164,14 @@
     <sys:String x:Key="S_DiscordPresence">Discord presence</sys:String>
     <sys:String x:Key="S_DiscordPresenceDesc">Shows the next prayer on your Discord profile.</sys:String>
     <sys:String x:Key="S_DiscordCountdown">Show the countdown</sys:String>
-    <sys:String x:Key="S_DiscordCountdownDesc">Discord counts down to the prayer live. Turn this off to show the prayer name alone.</sys:String>
-    <sys:String x:Key="S_DiscordShortcut">Discord shortcut</sys:String>
-    <sys:String x:Key="S_DiscordShortcutDesc">One-click toggle in the footer of this window.</sys:String>
     <sys:String x:Key="S_ClearData">Clear all data</sys:String>
-    <sys:String x:Key="S_ClearDataDesc">Deletes your location, settings and cached times, then quits.</sys:String>
+    <sys:String x:Key="S_ClearDataDesc">Deletes your location, settings and saved times, then quits.</sys:String>
     <sys:String x:Key="S_Clear">Clear</sys:String>
     <sys:String x:Key="S_Confirm">Confirm</sys:String>
 
     <!-- ── Settings: updates ───────────────────────────────────────────────── -->
     <sys:String x:Key="S_Updates">Updates</sys:String>
-    <sys:String x:Key="S_UpdatesDesc">Check GitHub for a newer version when GoPray starts.</sys:String>
+    <sys:String x:Key="S_UpdatesDesc">Checks GitHub on start-up. Nothing downloads on its own.</sys:String>
     <sys:String x:Key="S_CheckNow">Check now</sys:String>
     <sys:String x:Key="S_Checking">Checking…</sys:String>
     <sys:String x:Key="S_UpToDate">GoPray is up to date.</sys:String>
@@ -191,25 +182,14 @@
     <!-- ── About ───────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_By">by</sys:String>
     <sys:String x:Key="S_TimesFrom">Prayer times</sys:String>
-    <sys:String x:Key="S_BuiltWith">Built with</sys:String>
     <sys:String x:Key="S_Shortcuts">Keyboard shortcuts</sys:String>
     <sys:String x:Key="S_ShortcutsHint">← →  browse days  ·  Home  today&#10;F5  refresh  ·  Ctrl+,  settings  ·  Esc  back</sys:String>
 
-    <!-- ── Support ─────────────────────────────────────────────────────────── -->
-    <sys:String x:Key="S_Support">Support</sys:String>
-    <sys:String x:Key="S_SupportTip">Support GoPray</sys:String>
-    <sys:String x:Key="S_ThankYouUsing">Thank you for using GoPray</sys:String>
-    <sys:String x:Key="S_ThankYouSupporting">Thank you for supporting GoPray</sys:String>
-    <sys:String x:Key="S_SupportBody1">GoPray is free, and it stays free. Every feature is available to everyone — nothing here is held back for people who pay.</sys:String>
-    <sys:String x:Key="S_SupportBody2">If it has been useful to you, supporting it is welcome but never expected.</sys:String>
-    <sys:String x:Key="S_SupportPay">Support GoPray</sys:String>
-    <sys:String x:Key="S_SupportPayHint">A payment method isn't set up yet — this will open when it is.</sys:String>
-    <sys:String x:Key="S_VisitSite">My website</sys:String>
     <sys:String x:Key="S_Copied">Copied</sys:String>
 
     <!-- ── Onboarding ──────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_WhereDoYouPray">Where do you pray?</sys:String>
-    <sys:String x:Key="S_OnboardingHint">Search for your mosque to use its published timetable, or pick a city to have times calculated.</sys:String>
+    <sys:String x:Key="S_OnboardingHint">Pick your mosque to use its own timetable, or a city to have times calculated.</sys:String>
     <sys:String x:Key="S_MosqueOrCity">Mosque or city</sys:String>
     <sys:String x:Key="S_ShowTimesAs">Show times as</sys:String>
     <sys:String x:Key="S_Clock24Example">24-hour (17:30)</sys:String>
@@ -217,8 +197,41 @@
     <sys:String x:Key="S_Continue">Continue</sys:String>
 
     <!-- ── Overlay ─────────────────────────────────────────────────────────── -->
-    <sys:String x:Key="S_TimeToPray">It's time to pray</sys:String>
-    <sys:String x:Key="S_AllahuAkbar">Allahu Akbar</sys:String>
     <sys:String x:Key="S_TimeFor">It's time for {0}</sys:String>
     <sys:String x:Key="S_PrayerInMinutes">{0} in {1} minutes</sys:String>
+
+    <!-- ── Tasbih and Quran ─────────────────────────────────────────────── -->
+    <sys:String x:Key="S_Tasbih">Tasbih</sys:String>
+    <sys:String x:Key="S_Quran">Quran</sys:String>
+    <sys:String x:Key="S_Dismiss">Dismiss</sys:String>
+    <sys:String x:Key="S_TasbihReset">Start over</sys:String>
+    <sys:String x:Key="S_TasbihStep">{0} · {1} of {2}</sys:String>
+    <sys:String x:Key="S_TasbihDone">Done. Click to start again.</sys:String>
+    <sys:String x:Key="S_TasbihHint">Click or press Space</sys:String>
+    <sys:String x:Key="S_TasbihTotal">{0:N0} total</sys:String>
+    <sys:String x:Key="S_Dhikr1">Subhan Allah</sys:String>
+    <sys:String x:Key="S_Dhikr2">Alhamdulillah</sys:String>
+    <sys:String x:Key="S_Dhikr3">Allahu Akbar</sys:String>
+    <sys:String x:Key="S_QuranSearch">Search surah or number</sys:String>
+    <sys:String x:Key="S_QuranContinue">Continue {0}, ayah {1}</sys:String>
+    <sys:String x:Key="S_QuranAyahs">{0} ayahs</sys:String>
+    <sys:String x:Key="S_QuranOffline">Couldn't load. This surah needs a connection the first time you open it.</sys:String>
+    <sys:String x:Key="S_QuranTranslation">English translation</sys:String>
+    <sys:String x:Key="S_QuranSmaller">Smaller text (Ctrl -)</sys:String>
+    <sys:String x:Key="S_QuranLarger">Larger text (Ctrl +)</sys:String>
+    <sys:String x:Key="S_QuranBookmarks">Bookmarks</sys:String>
+    <sys:String x:Key="S_QuranNoBookmarks">No bookmarks yet. Click an ayah while reading to add one.</sys:String>
+    <sys:String x:Key="S_QuranAyahN">Ayah {0}</sys:String>
+    <sys:String x:Key="S_QuranPlayFrom">Play from ayah {0}</sys:String>
+    <sys:String x:Key="S_QuranBookmark">Bookmark</sys:String>
+    <sys:String x:Key="S_QuranUnbookmark">Remove bookmark</sys:String>
+    <sys:String x:Key="S_QuranCopy">Copy ayah</sys:String>
+    <sys:String x:Key="S_QuranReciter">Reciter</sys:String>
+    <sys:String x:Key="S_QuranPlay">Play (Space)</sys:String>
+    <sys:String x:Key="S_QuranPause">Pause (Space)</sys:String>
+    <sys:String x:Key="S_QuranPrevious">Previous ayah</sys:String>
+    <sys:String x:Key="S_QuranNext">Next ayah</sys:String>
+    <sys:String x:Key="S_PauseRecitation">Pause recitation</sys:String>
+    <sys:String x:Key="S_ResumeRecitation">Resume recitation</sys:String>
+    <sys:String x:Key="S_StopRecitation">Stop recitation</sys:String>
 </ResourceDictionary>

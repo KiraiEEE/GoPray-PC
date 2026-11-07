@@ -123,15 +123,19 @@ namespace GoPray.Services
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter,
             int x, int y, int cx, int cy, uint flags);
 
-        private static readonly IntPtr HwndTop = IntPtr.Zero;
         private const uint SwpNoSize = 0x0001;
         private const uint SwpNoMove = 0x0002;
         private const uint SwpNoActivate = 0x0010;
 
         /// <summary>
-        /// Lifts a window to the top of the normal z-order without giving it focus. A widget that
-        /// is neither topmost nor activatable cannot raise itself, so unpinning it would otherwise
-        /// look like it vanished behind whatever was in front.
+        /// Lifts a window to the top of the normal z-order without giving it focus, and leaves it
+        /// there as an ordinary window — not always-on-top.
+        ///
+        /// <para>A plain HWND_TOP does not do it: Windows keeps a non-activatable window below the
+        /// active one, so the widget stayed buried under whatever app had focus however often it
+        /// was "raised". Passing through topmost and straight back out does work — HWND_NOTOPMOST
+        /// is defined to land the window above every other normal window — and the topmost flag
+        /// is cleared again before anything can draw in between.</para>
         /// </summary>
         public static void RaiseWithoutActivating(Window window)
         {
@@ -140,7 +144,9 @@ namespace GoPray.Services
                 var handle = new WindowInteropHelper(window).Handle;
                 if (handle == IntPtr.Zero) return;
 
-                SetWindowPos(handle, HwndTop, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate);
+                const uint flags = SwpNoSize | SwpNoMove | SwpNoActivate;
+                SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, flags);
+                SetWindowPos(handle, HwndNoTopmost, 0, 0, 0, 0, flags);
             }
             catch (Exception ex) { App.LogError(ex); }
         }

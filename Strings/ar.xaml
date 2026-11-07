@@ -39,7 +39,6 @@
     <!-- ── Widget ──────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_AppName">GoPray</sys:String>
     <sys:String x:Key="S_Loading">جارٍ التحميل…</sys:String>
-    <sys:String x:Key="S_Tomorrow">{0} غدًا</sys:String>
     <sys:String x:Key="S_CantReach">تعذّر الوصول إلى {0}</sys:String>
     <sys:String x:Key="S_TheService">خدمة مواقيت الصلاة</sys:String>
     <sys:String x:Key="S_WaitNow">الآن</sys:String>
@@ -83,8 +82,6 @@
     <sys:String x:Key="S_TooltipStale">تعذّر التحديث منذ أكثر من يوم — تُعرض المواقيت المحفوظة</sys:String>
     <sys:String x:Key="S_NoTimesTitle">لا تتوفر مواقيت</sys:String>
     <sys:String x:Key="S_NoTimesMessage">تعذّر على GoPray الوصول إلى {0} ولا يوجد جدول محفوظ لليوم. ستستمر المحاولة.</sys:String>
-    <sys:String x:Key="S_DiscordOn">حالة ديسكورد مفعّلة — اضغط للإيقاف</sys:String>
-    <sys:String x:Key="S_DiscordOff">حالة ديسكورد متوقفة — اضغط للتفعيل</sys:String>
     <sys:String x:Key="S_PrevDay">اليوم السابق</sys:String>
     <sys:String x:Key="S_NextDay">اليوم التالي</sys:String>
     <sys:String x:Key="S_BackToToday">العودة إلى اليوم</sys:String>
@@ -106,7 +103,6 @@
     <sys:String x:Key="S_CalculatedFor">مواقيت محسوبة لـ {0}، {1}</sys:String>
     <sys:String x:Key="S_CalculationMethod">طريقة الحساب</sys:String>
     <sys:String x:Key="S_CantFindMosque">لم تجد مسجدك؟</sys:String>
-    <sys:String x:Key="S_SearchPlacesInstead">ابحث في كل الأماكن بدلًا من ذلك</sys:String>
     <sys:String x:Key="S_SearchMosquesAgain">العودة إلى البحث عن المساجد</sys:String>
     <sys:String x:Key="S_PlacesHint">البحث في كل الأماكن على الخريطة. مواقيت المكان محسوبة وليست منشورة من مسجد.</sys:String>
     <sys:String x:Key="S_Searching">جارٍ البحث…</sys:String>
@@ -143,7 +139,6 @@
     <sys:String x:Key="S_SizeDefault">افتراضي</sys:String>
     <sys:String x:Key="S_SizeLarge">كبير</sys:String>
     <sys:String x:Key="S_PinExpand">زرّا التثبيت والتوسيع</sys:String>
-    <sys:String x:Key="S_PinExpandDesc">عند إخفائهما، ثبّت الأداة من هنا بدلًا من ذلك.</sys:String>
     <sys:String x:Key="S_OpenAbove">فتح النافذة فوق الأداة</sys:String>
     <sys:String x:Key="S_OpenAboveDesc">أوقفه لإعادة فتحها في آخر مكان نقلتها إليه.</sys:String>
     <sys:String x:Key="S_Clock24">نظام 24 ساعة</sys:String>
@@ -151,7 +146,6 @@
     <sys:String x:Key="S_Hotkey">اختصار عام</sys:String>
     <sys:String x:Key="S_HotkeyDesc">يُظهر الأداة أو يخفيها من أي مكان. غير مضبوط حتى تختار واحدًا.</sys:String>
     <sys:String x:Key="S_HotkeyNone">غير مضبوط</sys:String>
-    <sys:String x:Key="S_HotkeySet">ضبط الاختصار</sys:String>
     <sys:String x:Key="S_HotkeyPress">اضغط المفاتيح…</sys:String>
     <sys:String x:Key="S_HotkeyClearTip">مسح الاختصار</sys:String>
     <sys:String x:Key="S_HotkeyTaken">هذا الاختصار مستخدم من تطبيق آخر.</sys:String>
@@ -165,9 +159,6 @@
     <sys:String x:Key="S_DiscordPresence">حالة ديسكورد</sys:String>
     <sys:String x:Key="S_DiscordPresenceDesc">تعرض الصلاة القادمة في ملفك على ديسكورد.</sys:String>
     <sys:String x:Key="S_DiscordCountdown">إظهار العد التنازلي</sys:String>
-    <sys:String x:Key="S_DiscordCountdownDesc">يعدّ ديسكورد تنازليًا حتى الصلاة مباشرة. أوقفه لعرض اسم الصلاة وحده.</sys:String>
-    <sys:String x:Key="S_DiscordShortcut">اختصار ديسكورد</sys:String>
-    <sys:String x:Key="S_DiscordShortcutDesc">زر تبديل بضغطة واحدة أسفل هذه النافذة.</sys:String>
     <sys:String x:Key="S_ClearData">مسح كل البيانات</sys:String>
     <sys:String x:Key="S_ClearDataDesc">يحذف موقعك وإعداداتك والمواقيت المحفوظة، ثم ينهي التطبيق.</sys:String>
     <sys:String x:Key="S_Clear">مسح</sys:String>
@@ -186,20 +177,9 @@
     <!-- ── About ───────────────────────────────────────────────────────────── -->
     <sys:String x:Key="S_By">بواسطة</sys:String>
     <sys:String x:Key="S_TimesFrom">مواقيت الصلاة</sys:String>
-    <sys:String x:Key="S_BuiltWith">مبني باستخدام</sys:String>
     <sys:String x:Key="S_Shortcuts">اختصارات لوحة المفاتيح</sys:String>
     <sys:String x:Key="S_ShortcutsHint">← →  تصفّح الأيام  ·  Home  اليوم&#10;F5  تحديث  ·  Ctrl+,  الإعدادات  ·  Esc  رجوع</sys:String>
 
-    <!-- ── Support ─────────────────────────────────────────────────────────── -->
-    <sys:String x:Key="S_Support">الدعم</sys:String>
-    <sys:String x:Key="S_SupportTip">ادعم GoPray</sys:String>
-    <sys:String x:Key="S_ThankYouUsing">شكرًا لاستخدامك GoPray</sys:String>
-    <sys:String x:Key="S_ThankYouSupporting">شكرًا لدعمك GoPray</sys:String>
-    <sys:String x:Key="S_SupportBody1">GoPray مجاني وسيبقى مجانيًا. كل الميزات متاحة للجميع — لا شيء محجوز لمن يدفع.</sys:String>
-    <sys:String x:Key="S_SupportBody2">إن كان قد نفعك، فدعمه موضع ترحيب لكنه غير متوقع أبدًا.</sys:String>
-    <sys:String x:Key="S_SupportPay">ادعم GoPray</sys:String>
-    <sys:String x:Key="S_SupportPayHint">لم تُضبط وسيلة دفع بعد — سيُفتح هذا عند توفرها.</sys:String>
-    <sys:String x:Key="S_VisitSite">موقعي</sys:String>
     <sys:String x:Key="S_Copied">تم النسخ</sys:String>
 
     <!-- ── Onboarding ──────────────────────────────────────────────────────── -->
@@ -212,8 +192,41 @@
     <sys:String x:Key="S_Continue">متابعة</sys:String>
 
     <!-- ── Overlay ─────────────────────────────────────────────────────────── -->
-    <sys:String x:Key="S_TimeToPray">حان وقت الصلاة</sys:String>
-    <sys:String x:Key="S_AllahuAkbar">الله أكبر</sys:String>
     <sys:String x:Key="S_TimeFor">حان وقت {0}</sys:String>
     <sys:String x:Key="S_PrayerInMinutes">{0} بعد {1} دقيقة</sys:String>
+
+    <!-- ── Tasbih and Quran ─────────────────────────────────────────────── -->
+    <sys:String x:Key="S_Tasbih">التسبيح</sys:String>
+    <sys:String x:Key="S_Quran">القرآن</sys:String>
+    <sys:String x:Key="S_Dismiss">إغلاق</sys:String>
+    <sys:String x:Key="S_TasbihReset">البدء من جديد</sys:String>
+    <sys:String x:Key="S_TasbihStep">{0} · {1} من {2}</sys:String>
+    <sys:String x:Key="S_TasbihDone">تمّ. انقر للبدء من جديد.</sys:String>
+    <sys:String x:Key="S_TasbihHint">انقر أو اضغط مسافة</sys:String>
+    <sys:String x:Key="S_TasbihTotal">المجموع {0:N0}</sys:String>
+    <sys:String x:Key="S_Dhikr1">سبحان الله</sys:String>
+    <sys:String x:Key="S_Dhikr2">الحمد لله</sys:String>
+    <sys:String x:Key="S_Dhikr3">الله أكبر</sys:String>
+    <sys:String x:Key="S_QuranSearch">ابحث عن سورة أو رقمها</sys:String>
+    <sys:String x:Key="S_QuranContinue">متابعة {0}، الآية {1}</sys:String>
+    <sys:String x:Key="S_QuranAyahs">{0} آية</sys:String>
+    <sys:String x:Key="S_QuranOffline">تعذّر التحميل. تحتاج السورة إلى اتصال عند فتحها أول مرة.</sys:String>
+    <sys:String x:Key="S_QuranTranslation">الترجمة الإنجليزية</sys:String>
+    <sys:String x:Key="S_QuranSmaller">تصغير الخط (Ctrl -)</sys:String>
+    <sys:String x:Key="S_QuranLarger">تكبير الخط (Ctrl +)</sys:String>
+    <sys:String x:Key="S_QuranBookmarks">العلامات</sys:String>
+    <sys:String x:Key="S_QuranNoBookmarks">لا توجد علامات بعد. انقر على آية أثناء القراءة لإضافتها.</sys:String>
+    <sys:String x:Key="S_QuranAyahN">الآية {0}</sys:String>
+    <sys:String x:Key="S_QuranPlayFrom">التلاوة من الآية {0}</sys:String>
+    <sys:String x:Key="S_QuranBookmark">إضافة علامة</sys:String>
+    <sys:String x:Key="S_QuranUnbookmark">إزالة العلامة</sys:String>
+    <sys:String x:Key="S_QuranCopy">نسخ الآية</sys:String>
+    <sys:String x:Key="S_QuranReciter">القارئ</sys:String>
+    <sys:String x:Key="S_QuranPlay">تشغيل (مسافة)</sys:String>
+    <sys:String x:Key="S_QuranPause">إيقاف مؤقت (مسافة)</sys:String>
+    <sys:String x:Key="S_QuranPrevious">الآية السابقة</sys:String>
+    <sys:String x:Key="S_QuranNext">الآية التالية</sys:String>
+    <sys:String x:Key="S_PauseRecitation">إيقاف التلاوة مؤقتًا</sys:String>
+    <sys:String x:Key="S_ResumeRecitation">متابعة التلاوة</sys:String>
+    <sys:String x:Key="S_StopRecitation">إيقاف التلاوة</sys:String>
 </ResourceDictionary>

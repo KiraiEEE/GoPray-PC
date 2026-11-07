@@ -160,19 +160,24 @@ namespace GoPray.Models
         public bool StartWithWindows { get; set; } = false;
         public bool DiscordRpcEnabled { get; set; } = false;
         public bool DiscordRpcShowCountdown { get; set; } = true;
-        /// <summary>Whether the one-click Discord toggle appears in the full view's footer.</summary>
-        public bool ShowDiscordShortcut { get; set; } = true;
         public bool OnboardingComplete { get; set; } = false;
         /// <summary>Check GitHub for a newer release on start-up.</summary>
         public bool CheckForUpdates { get; set; } = true;
 
-        // Support. Everything in GoPray is free; these only decide when the quiet support icon
-        // is allowed to hint once, and whether to show a permanent thank-you.
-        public DateTime? FirstRunUtc { get; set; }
-        public int RemindersDelivered { get; set; }
-        /// <summary>"never", "hinted" or "dismissed".</summary>
-        public string SupportPrompt { get; set; } = "never";
-        public DateTime? SupporterSince { get; set; }
+        // Tasbih: where the count was left, so closing the window doesn't lose it.
+        public int TasbihStep { get; set; }
+        public int TasbihCount { get; set; }
+        /// <summary>Running total of every dhikr counted, across rounds.</summary>
+        public int TasbihTotal { get; set; }
+
+        // Quran
+        public int QuranLastSurah { get; set; }
+        public int QuranLastAyah { get; set; }
+        public double QuranFontSize { get; set; } = 26;
+        public bool QuranShowTranslation { get; set; }
+        public string QuranReciter { get; set; } = "ar.alafasy";
+        /// <summary>Bookmarked ayahs as "surah:ayah", newest first.</summary>
+        public List<string> QuranBookmarks { get; set; } = new();
 
         /// <summary>Identity of the configured source; a change means the cached times no longer apply.</summary>
         public string LocationKey() => HasMosque
@@ -185,35 +190,13 @@ namespace GoPray.Models
             ? MawaqitMosqueName
             : string.IsNullOrWhiteSpace(City) ? "Unknown" : City;
 
-        /// <summary>Derived from <see cref="SupporterSince"/>, so it must not be written to the
-        /// settings file: System.Text.Json happily serializes a get-only property but silently
-        /// ignores it on the way back in, leaving a field in the file that looks authoritative
-        /// and is not.</summary>
-        [JsonIgnore]
-        public bool IsSupporter => SupporterSince.HasValue;
-
-        /// <summary>
-        /// The support icon may draw attention exactly once, and only after GoPray has clearly
-        /// earned it: three weeks of use and fifty prayers actually reminded.
-        /// </summary>
-        public bool ShouldHintSupport()
-        {
-            if (IsSupporter || SupportPrompt != "never") return false;
-            if (RemindersDelivered < 50) return false;
-            return FirstRunUtc is { } first && DateTime.UtcNow - first >= TimeSpan.FromDays(21);
-        }
-
-        /// <summary>
-        /// A copy that shares nothing mutable with the original. MemberwiseClone alone would hand
-        /// back the <i>same</i> <see cref="PrayerAlerts"/> dictionary, so editing the clone — which
-        /// is exactly what the settings page does before calling ApplySettings — would reach back
-        /// and mutate the live settings, defeating the whole point of cloning.
-        /// </summary>
+        /// <summary>A deep copy: MemberwiseClone alone would share the PrayerAlerts dictionary.</summary>
         public AppSettings Clone()
         {
             var copy = (AppSettings)MemberwiseClone();
             copy.PrayerAlerts = new Dictionary<string, PrayerAlertSetting>(PrayerAlerts.Count);
             foreach (var (name, alert) in PrayerAlerts) copy.PrayerAlerts[name] = alert.Copy();
+            copy.QuranBookmarks = new List<string>(QuranBookmarks);
             return copy;
         }
     }

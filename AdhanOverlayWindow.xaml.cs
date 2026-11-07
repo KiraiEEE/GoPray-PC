@@ -1,532 +1,177 @@
 using System;
-using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using GoPray.Services;
+using Wpf.Ui.Controls;
 
 namespace GoPray
 {
     /// <summary>
-    /// The prayer reminder. Not a dialog and not a card — a transparent layer of light that
-    /// settles over whatever is on screen, plays the adhan, and disappears on a click.
-    ///
-    /// It never takes keyboard focus: WS_EX_NOACTIVATE keeps the user's typing exactly where it
-    /// was, which matters because this appears unannounced five times a day.
+    /// Shown at prayer time over the widget (or bottom-right when the widget is hidden). Plays the
+    /// adhan, and goes away when it ends, after a short while if silent, or on the button.
     /// </summary>
-    public partial class AdhanOverlayWindow : Window
+    public partial class AdhanOverlayWindow : FluentWindow
     {
-        private const int MaxParticles = 18;
-        private static readonly TimeSpan SilentDuration = TimeSpan.FromSeconds(18);
+        private static readonly TimeSpan SilentDuration = TimeSpan.FromSeconds(20);
         private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(6);
 
-        private readonly DispatcherTimer _particleSpawner = new() { Interval = TimeSpan.FromMilliseconds(230) };
-        private readonly DispatcherTimer _phraseCycle = new() { Interval = TimeSpan.FromSeconds(3.2) };
-        private readonly DispatcherTimer _safetyTimeout = new();
-        private readonly Random _random = new();
-        private readonly bool _animate;
-
-        private int _particleCount;
+        private readonly DispatcherTimer _timeout = new();
+        private readonly string _prayer;
         private bool _dismissing;
         private DateTime _adhanStartedAt;
 
-        /// <summary>The overlay's light. Always the dark-theme gold: it is drawn on its own black
-        /// halo, whatever Windows' theme is.</summary>
-        private static readonly Brush Gold = CreateGold();
-
-        private static Brush CreateGold()
-        {
-            var brush = new SolidColorBrush(AppearanceService.GoldOnDark);
-            brush.Freeze();
-            return brush;
-        }
-
-        /// <summary>The lines that take turns under the prayer; the iqamah joins only when published.</summary>
-        private readonly System.Collections.Generic.List<TextBlock> _phrases = new();
-        private int _phraseIndex;
-
-        private readonly DispatcherTimer _leadIn = new() { Interval = TimeSpan.FromSeconds(1) };
-        private readonly string _prayerKey;
-        private int _leadInRemaining;
-
-        /// <summary>Which prayer this overlay belongs to, so the same one is not opened twice when
-        /// the lead-in has already put it on screen.</summary>
-        public string PrayerKey => _prayerKey;
-
-        /// <param name="leadInSeconds">
-        /// Seconds to count down before the reminder proper. Zero shows it immediately, which is
-        /// what a preview and a missed lead-in both want.
-        /// </param>
-        public AdhanOverlayWindow(string prayerName, string displayTime, int leadInSeconds = 0)
+        public AdhanOverlayWindow(string prayer, string displayTime)
         {
             InitializeComponent();
-
-            _animate = PrayerService.Instance.Settings.AnimationsEnabled;
-            _prayerKey = prayerName;
-
-            PrayerNameText.Text = Localization.Prayer(prayerName);
-            TimeLine.Text = displayTime;
-
-            // In Arabic the name above is already Arabic; the line would only repeat it.
-            ArabicNameText.Text = Localization.Current == "ar" ? "" : Localization.PrayerArabic(prayerName);
-            if (ArabicNameText.Text.Length == 0) ArabicNameText.Visibility = Visibility.Collapsed;
-
-            _phrases.Add(MessageLine);
-            _phrases.Add(PhraseLine);
+            _prayer = prayer;
 
             var settings = PrayerService.Instance.Settings;
-            var iqamah = settings.ShowIqamah ? PrayerService.Instance.Today?.IqamahFor(prayerName) ?? "" : "";
-            if (iqamah.Length > 0)
+
+            PrayerNameText.Text = Localization.Prayer(prayer);
+            ArabicNameText.Text = Localization.Current == "ar" ? "" : Localization.PrayerArabic(prayer);
+            ArabicNameText.Foreground = AppearanceService.GoldBrush;
+
+            var iqamah = settings.ShowIqamah ? PrayerService.Instance.Today?.IqamahFor(prayer) ?? "" : "";
+            DetailText.Text = iqamah.Length > 0
+                ? $"{displayTime} · {Localization.T("S_Iqamah", PrayerService.FormatClock(iqamah, settings.Is24Hour))}"
+                : displayTime;
+
+            _timeout.Tick += (_, _) => Dismiss();
+
+            SourceInitialized += (_, _) =>
             {
-                IqamahLine.Text = Localization.T("S_Iqamah", PrayerService.FormatClock(iqamah, settings.Is24Hour));
-                _phrases.Add(IqamahLine);
-            }
-
-            // Kept with animation off too. Skipping it there started the adhan the moment the
-            // lead-in opened the overlay — five seconds before the prayer.
-            _leadInRemaining = Math.Max(0, leadInSeconds);
-
-            _particleSpawner.Tick += (_, _) => SpawnParticle();
-            _phraseCycle.Tick += (_, _) => CyclePhrase();
-            _safetyTimeout.Tick += (_, _) => Dismiss();
-            _leadIn.Tick += (_, _) => TickLeadIn();
-
-            SourceInitialized += (_, _) => MakeNonActivating();
-            Loaded += OnLoaded;
-            Closed += OnClosed;
+                WindowInterop.SetActivatable(this, false);
+                WindowInterop.KeepFrameActive(this);
+            };
+            Loaded += (_, _) =>
+            {
+                AppearanceService.Register(this);
+                PlayEntrance();
+                StartAdhan();
+            };
+            Closed += (_, _) => _timeout.Stop();
         }
 
-        // ── Focus safety ───────────────────────────────────────────────────────
-
-        private const int GwlExStyle = -20;
-        private const int WsExNoActivate = 0x08000000;
-        private const int WsExToolWindow = 0x00000080;
-
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
-        private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
-
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-        private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int index, IntPtr value);
-
-        /// <summary>
-        /// Marks the window as never-activate so showing it cannot pull focus away from whatever
-        /// the user is doing. ShowActivated="False" alone still lets a click activate it.
-        /// </summary>
-        private void MakeNonActivating()
+        public void ShowOver(WidgetWindow? widget)
         {
-            try
-            {
-                var handle = new WindowInteropHelper(this).Handle;
-                if (handle == IntPtr.Zero) return;
-
-                var style = (long)GetWindowLongPtr(handle, GwlExStyle);
-                SetWindowLongPtr(handle, GwlExStyle,
-                    new IntPtr(style | WsExNoActivate | WsExToolWindow));
-            }
-            catch (Exception ex) { App.LogError(ex); }
-        }
-
-        /// <summary>Centres the reminder on the compact widget, or the bottom-right when it isn't
-        /// currently showing (hidden, or the expanded view is open instead).</summary>
-        public void ShowOver(WidgetWindow? window)
-        {
-            // The monitor the widget is on, measured through the widget's own DPI transform, so a
-            // reminder for a widget parked on a second screen is not clamped onto the primary one.
-            var work = window is { IsCardVisible: true }
-                ? WindowInterop.WorkAreaAround(window, window.CardBounds)
+            bool overWidget = widget is { IsCardVisible: true };
+            var work = overWidget
+                ? WindowInterop.WorkAreaAround(widget!, widget!.CardBounds)
                 : SystemParameters.WorkArea;
 
-            if (window is { IsCardVisible: true })
+            // Height is content-sized and unknown until shown; place on the measured size after.
+            Left = -32000;
+            Top = -32000;
+            Show();
+            UpdateLayout();
+
+            double width = ActualWidth > 0 ? ActualWidth : Width;
+            double height = ActualHeight;
+
+            double left, top;
+            if (overWidget)
             {
-                var card = window.CardBounds;
-                Left = card.Left + card.Width / 2 - Width / 2;
-                Top = card.Top + card.Height / 2 - Height / 2;
+                var card = widget!.CardBounds;
+                left = card.Left + card.Width / 2 - width / 2;
+                // Above the widget when there is room, so the countdown stays visible.
+                top = card.Top - height - 8;
+                if (top < work.Top) top = card.Bottom + 8;
             }
             else
             {
-                Left = work.Right - Width - 8;
-                Top = work.Bottom - Height - 8;
+                left = work.Right - width - 12;
+                top = work.Bottom - height - 12;
             }
 
-            Left = Math.Clamp(Left, work.Left, Math.Max(work.Left, work.Right - Width));
-            Top = Math.Clamp(Top, work.Top, Math.Max(work.Top, work.Bottom - Height));
-
-            Show();
-        }
-
-        // ── Lifetime ───────────────────────────────────────────────────────────
-
-        private void OnLoaded(object sender, RoutedEventArgs e)
-        {
-            foreach (var ring in new[] { Ring1, Ring2, Ring3, BeatRing, FlashRing }) ring.Stroke = Gold;
-            foreach (var line in new[] { MessageLine, PhraseLine, IqamahLine, ArabicNameText }) line.Foreground = Gold;
-
-            if (_leadInRemaining > 0) BeginLeadIn();
-            else BeginReminder();
-        }
-
-        private void OnClosed(object? sender, EventArgs e)
-        {
-            _particleSpawner.Stop();
-            _phraseCycle.Stop();
-            _safetyTimeout.Stop();
-            _leadIn.Stop();
-        }
-
-        // ── Lead-in ────────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// The final seconds, as plain fading numerals. The reminder itself is held back — hidden
-        /// rather than merely transparent, so its halo and rings do not sit behind the count — and
-        /// the adhan does not start until zero.
-        /// </summary>
-        private void BeginLeadIn()
-        {
-            MainContent.Visibility = Visibility.Hidden;
-            Halo.Opacity = 0.35;
-
-            // The layer itself still fades in, so the overlay does not appear as a hard cut.
-            Root.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300)));
-
-            ShowLeadInNumber();
-            _leadIn.Start();
-        }
-
-        private void TickLeadIn()
-        {
-            _leadInRemaining--;
-
-            if (_leadInRemaining > 0) { ShowLeadInNumber(); return; }
-
-            _leadIn.Stop();
-
-            // Zero: the numeral swells and dissolves into a burst of light, and the prayer forms
-            // out of it — one motion rather than a number leaving and a name arriving.
-            if (_animate)
-            {
-                var swell = new DoubleAnimation(LeadInScale.ScaleX, 1.6, TimeSpan.FromMilliseconds(260))
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-                LeadInScale.BeginAnimation(ScaleTransform.ScaleXProperty, swell);
-                LeadInScale.BeginAnimation(ScaleTransform.ScaleYProperty, swell);
-                Flash();
-            }
-
-            LeadInText.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(LeadInText.Opacity, 0, TimeSpan.FromMilliseconds(220)));
-
-            MainContent.Visibility = Visibility.Visible;
-            BeginReminder();
-        }
-
-        /// <summary>One gold pulse out of the numeral, on the beat of each second.</summary>
-        private void Beat()
-        {
-            if (!_animate) return;
-
-            var grow = new DoubleAnimation(0.7, 1.9, TimeSpan.FromMilliseconds(900))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            BeatScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-            BeatScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-
-            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.55, KeyTime.FromPercent(0.12)));
-            fade.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1),
-                new CubicEase { EasingMode = EasingMode.EaseOut }));
-            BeatRing.BeginAnimation(OpacityProperty, fade);
-        }
-
-        /// <summary>The burst at zero: a bright ring thrown wide, and the halo lit up behind it.</summary>
-        private void Flash()
-        {
-            var grow = new DoubleAnimation(0.4, 6, TimeSpan.FromMilliseconds(900))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            FlashScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-            FlashScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-
-            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, KeyTime.FromPercent(0)));
-            fade.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1),
-                new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-            FlashRing.BeginAnimation(OpacityProperty, fade);
-
-            // A thicker ring that thins as it travels reads as a shockwave rather than an outline.
-            FlashRing.BeginAnimation(Shape.StrokeThicknessProperty,
-                new DoubleAnimation(4, 0.6, TimeSpan.FromMilliseconds(900)));
-        }
-
-        /// <summary>One numeral: fades up quickly, drifts down over the second, never fully out
-        /// until the next one replaces it.</summary>
-        private void ShowLeadInNumber()
-        {
-            LeadInText.Text = _leadInRemaining.ToString(CultureInfo.InvariantCulture);
-
-            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(950) };
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, KeyTime.FromPercent(0.2)));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, KeyTime.FromPercent(0.65)));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.1, KeyTime.FromPercent(1)));
-            LeadInText.BeginAnimation(OpacityProperty, fade);
-
-            var settle = new DoubleAnimation(1.25, 1, TimeSpan.FromMilliseconds(650))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            LeadInScale.BeginAnimation(ScaleTransform.ScaleXProperty, settle);
-            LeadInScale.BeginAnimation(ScaleTransform.ScaleYProperty, settle);
-
-            Beat();
-        }
-
-        /// <summary>The reminder proper: entrance, adhan, ambient motion.</summary>
-        private void BeginReminder()
-        {
-            if (Halo.Opacity < 1)
-                Halo.BeginAnimation(OpacityProperty,
-                    new DoubleAnimation(Halo.Opacity, 1, TimeSpan.FromMilliseconds(300)));
-
-            PlayEntrance();
-            StartAdhan();
-
-            if (!_animate) return;
-
-            AnimateRings();
-            BreatheHalo();
-            _particleSpawner.Start();
-            _phraseCycle.Start();
+            Left = Ui.Clamp(left, work.Left + 4, work.Right - width - 4);
+            Top = Ui.Clamp(top, work.Top + 4, work.Bottom - height - 4);
+            WindowInterop.RefreshFrameActive(this);
         }
 
         private void StartAdhan()
         {
             var settings = PrayerService.Instance.Settings;
 
-            // The per-prayer sound switch as well as the global one. Checking only AdhanEnabled
-            // played the adhan here for prayers the user had set to silent.
-            if (!settings.ShouldPlayAdhan(_prayerKey))
+            if (!settings.ShouldPlayAdhan(_prayer))
             {
-                StartSafetyTimeout(SilentDuration);
+                DismissButton.SetResourceReference(ContentProperty, "S_Dismiss");
+                StartTimeout(SilentDuration);
                 return;
             }
 
-            // Hard ceiling in case playback never reports completion.
-            StartSafetyTimeout(MaxDuration);
+            DismissButton.SetResourceReference(ContentProperty, "S_StopAdhan");
+            StartTimeout(MaxDuration);
             _adhanStartedAt = DateTime.UtcNow;
 
             AdhanSoundService.Play(settings.AdhanVolume,
                 () => Dispatcher.BeginInvoke(new Action(OnAdhanFinished)));
         }
 
-        /// <summary>
-        /// Playback finished. An "instant" finish means the audio failed to open rather than
-        /// played through, so the reminder stays for its silent duration instead of blinking away.
-        /// </summary>
+        /// <summary>A near-instant finish means the audio failed to open; stay up as if silent.</summary>
         private void OnAdhanFinished()
         {
             if (_dismissing) return;
 
             if (DateTime.UtcNow - _adhanStartedAt < TimeSpan.FromSeconds(2))
             {
-                _safetyTimeout.Stop();
-                StartSafetyTimeout(SilentDuration);
+                DismissButton.SetResourceReference(ContentProperty, "S_Dismiss");
+                StartTimeout(SilentDuration);
                 return;
             }
 
             Dismiss();
         }
 
-        private void StartSafetyTimeout(TimeSpan duration)
+        private void StartTimeout(TimeSpan duration)
         {
-            _safetyTimeout.Interval = duration;
-            _safetyTimeout.Start();
+            _timeout.Stop();
+            _timeout.Interval = duration;
+            _timeout.Start();
         }
-
-        // ── Entrance / exit ────────────────────────────────────────────────────
 
         private void PlayEntrance()
         {
-            if (!_animate)
+            if (!PrayerService.Instance.Settings.AnimationsEnabled)
             {
                 Root.Opacity = 1;
-                RootScale.ScaleX = RootScale.ScaleY = 1;
-                NameScale.ScaleX = NameScale.ScaleY = 1;
-                ArabicNameText.Opacity = 1;
+                RootShift.Y = 0;
                 return;
             }
 
-            // The Arabic name rises in a beat behind the English one.
-            var arabicIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(500)) { BeginTime = TimeSpan.FromMilliseconds(260) };
-            ArabicNameText.BeginAnimation(OpacityProperty, arabicIn);
-            ArabicShift.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(600))
-                {
-                    BeginTime = TimeSpan.FromMilliseconds(260),
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                });
-
-            // From wherever the layer already is: after a lead-in it is fully visible, and
-            // restarting from zero would blink the whole reminder out and back at the exact
-            // moment the adhan starts.
-            Root.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(Root.Opacity, 1, TimeSpan.FromMilliseconds(420))
+            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
+            RootShift.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(280))
                 { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-
-            var settle = new DoubleAnimation(0.94, 1, TimeSpan.FromMilliseconds(520))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, settle);
-            RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, settle);
-
-            var name = new DoubleAnimation(0.72, 1, TimeSpan.FromMilliseconds(700))
-            {
-                BeginTime = TimeSpan.FromMilliseconds(90),
-                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }
-            };
-            NameScale.BeginAnimation(ScaleTransform.ScaleXProperty, name);
-            NameScale.BeginAnimation(ScaleTransform.ScaleYProperty, name);
         }
 
-        /// <summary>Fades the adhan out and lets the light dissipate outward. Safe to call twice.</summary>
+        private void Dismiss_Click(object sender, RoutedEventArgs e) => Dismiss();
+
+        /// <summary>Fades the adhan out and closes. Safe to call twice.</summary>
         public void Dismiss()
         {
             if (_dismissing) return;
             _dismissing = true;
-
-            _particleSpawner.Stop();
-            _phraseCycle.Stop();
-            _safetyTimeout.Stop();
-            _leadIn.Stop();
+            _timeout.Stop();
 
             if (AdhanSoundService.IsPlaying) AdhanSoundService.FadeOutAndStop();
 
-            if (!_animate) { Close(); return; }
+            if (!PrayerService.Instance.Settings.AnimationsEnabled) { CloseOnce(); return; }
 
-            var fade = new DoubleAnimation(Root.Opacity, 0, TimeSpan.FromMilliseconds(360))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-            fade.Completed += (_, _) => Close();
+            var fade = new DoubleAnimation(Root.Opacity, 0, TimeSpan.FromMilliseconds(180));
+            fade.Completed += (_, _) => CloseOnce();
             Root.BeginAnimation(OpacityProperty, fade);
-
-            // Expanding rather than shrinking: it disperses instead of being snatched away.
-            var expand = new DoubleAnimation(1, 1.06, TimeSpan.FromMilliseconds(360));
-            RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, expand);
-            RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, expand);
+            Ui.RunAfter(TimeSpan.FromMilliseconds(400), CloseOnce);
         }
 
-        private void Root_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => Dismiss();
+        private bool _closed;
 
-        // ── Ambient animation ──────────────────────────────────────────────────
-
-        /// <summary>The halo swells very slowly, so the layer never looks frozen.</summary>
-        private void BreatheHalo()
+        private void CloseOnce()
         {
-            var breathe = new DoubleAnimation(1, 1.06, TimeSpan.FromSeconds(3.5))
-            {
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever,
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-            };
-            HaloScale.BeginAnimation(ScaleTransform.ScaleXProperty, breathe);
-            HaloScale.BeginAnimation(ScaleTransform.ScaleYProperty, breathe);
-        }
-
-        private void AnimateRings()
-        {
-            AnimateRing(Ring1Scale, Ring1, 0);
-            AnimateRing(Ring2Scale, Ring2, 1000);
-            AnimateRing(Ring3Scale, Ring3, 2000);
-        }
-
-        /// <summary>One ring expanding out of the centre and fading, on a rolling 3s loop.</summary>
-        private static void AnimateRing(ScaleTransform scale, UIElement ring, int delayMs)
-        {
-            var duration = TimeSpan.FromMilliseconds(3000);
-            var begin = TimeSpan.FromMilliseconds(delayMs);
-
-            var grow = new DoubleAnimation(0.5, 4.2, duration)
-            {
-                BeginTime = begin,
-                RepeatBehavior = RepeatBehavior.Forever,
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut }
-            };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-
-            var fade = new DoubleAnimationUsingKeyFrames
-            {
-                BeginTime = begin,
-                Duration = duration,
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.5, KeyTime.FromPercent(0.15)));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
-            ring.BeginAnimation(OpacityProperty, fade);
-        }
-
-        private void SpawnParticle()
-        {
-            if (_dismissing || _particleCount >= MaxParticles) return;
-            if (ActualWidth <= 0 || ActualHeight <= 0) return;
-
-            double size = _random.NextDouble() * 3 + 1.5;
-            var particle = new Ellipse
-            {
-                Width = size,
-                Height = size,
-                Fill = Gold,
-                Opacity = 0
-            };
-
-            // Spawn within the halo rather than the full window, so they rise out of the light.
-            double x = ActualWidth / 2 + (_random.NextDouble() - 0.5) * 260;
-            double startY = ActualHeight / 2 + 70;
-            double endY = ActualHeight / 2 - 90;
-
-            Canvas.SetLeft(particle, x);
-            Canvas.SetTop(particle, startY);
-            ParticleCanvas.Children.Add(particle);
-            _particleCount++;
-
-            int lifetime = _random.Next(2800, 4800);
-            double peak = _random.NextDouble() * 0.4 + 0.25;
-
-            var rise = new DoubleAnimation(startY, endY, TimeSpan.FromMilliseconds(lifetime))
-            { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-
-            rise.Completed += (_, _) =>
-            {
-                ParticleCanvas.Children.Remove(particle);
-                _particleCount--;
-            };
-
-            // Gentle sway, so the field does not read as a column of dots.
-            var drift = new DoubleAnimation(x, x + _random.Next(-26, 27), TimeSpan.FromMilliseconds(lifetime))
-            { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-
-            var glow = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(lifetime) };
-            glow.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-            glow.KeyFrames.Add(new LinearDoubleKeyFrame(peak, KeyTime.FromPercent(0.25)));
-            glow.KeyFrames.Add(new LinearDoubleKeyFrame(peak, KeyTime.FromPercent(0.65)));
-            glow.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
-
-            particle.BeginAnimation(Canvas.TopProperty, rise);
-            particle.BeginAnimation(Canvas.LeftProperty, drift);
-            particle.BeginAnimation(OpacityProperty, glow);
-        }
-
-        /// <summary>Crossfades to the next line in turn.</summary>
-        private void CyclePhrase()
-        {
-            var duration = TimeSpan.FromMilliseconds(600);
-            var outgoing = _phrases[_phraseIndex];
-            _phraseIndex = (_phraseIndex + 1) % _phrases.Count;
-            var incoming = _phrases[_phraseIndex];
-
-            outgoing.BeginAnimation(OpacityProperty, new DoubleAnimation(0, duration));
-            incoming.BeginAnimation(OpacityProperty, new DoubleAnimation(1, duration));
+            if (_closed) return;
+            _closed = true;
+            Close();
         }
     }
 }

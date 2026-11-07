@@ -9,7 +9,7 @@ namespace GoPray.Services
     /// </summary>
     public static class AppInfo
     {
-        public const string Owner = "IdleBuilt";
+        public const string Owner = "KiraiEEE";
         public const string Repository = "GoPray-PC";
         public const string ProjectUrl = $"https://github.com/{Owner}/{Repository}";
         public const string AuthorUrl = "https://kiraieee.github.io";

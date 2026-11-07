@@ -64,21 +64,8 @@ namespace GoPray
     }
 
     /// <summary>
-    /// The whole of GoPray outside the adhan overlay, as one persistent window with two states.
-    ///
-    /// <para><b>Compact</b> is the always-available card: next prayer and its countdown. It is
-    /// never activated (so it can never steal keyboard focus) and stays on screen until explicitly
-    /// hidden (tray/menu); pinning additionally asserts true always-on-top on a timer.</para>
-    ///
-    /// <para><b>Expanded</b> is the same window grown into today's timetable, settings and the
-    /// first-run picker — a normal, activatable, typeable window while it is showing.</para>
-    ///
-    /// <para>This window is constructed once and lives for the app's whole run: "hiding" the
-    /// compact card calls <see cref="Window.Hide"/>, never <see cref="Window.Close"/>. The old
-    /// design recreated a WidgetWindow on every show/hide, which left a window mid-teardown while
-    /// a new one was already being built if a second show request landed inside the fade-out —
-    /// visible as a flickering double widget. A single instance that is never destroyed removes
-    /// that race outright rather than guarding around it.</para>
+    /// Everything outside the widget and the adhan card: timetable, tasbih, Quran, settings and
+    /// the first-run picker. An ordinary, focusable window while it is showing.
     /// </summary>
     public partial class MainWindow : FluentWindow
     {
@@ -97,9 +84,14 @@ namespace GoPray
         private bool _suppressSettingEvents;
         private bool _appExiting;
         private bool _subscribed;
-        /// <summary>Which day the timetable shows: 0 is today, 1 tomorrow, as far ahead as the
-        /// cached timetable reaches. Back to today every time the window opens.</summary>
+        /// <summary>Days ahead of today the timetable shows; back to 0 on every open.</summary>
         private int _dayOffset;
+
+        private Views.TasbihView? _tasbih;
+        private Views.QuranView? _quran;
+
+        /// <summary>Raised once the window has finished hiding.</summary>
+        public event Action? Hidden;
 
         public MainWindow()
         {
@@ -113,15 +105,11 @@ namespace GoPray
             Closing += OnClosing;
             LocationChanged += OnLocationChanged;
 
-            // Switching language re-keys everything bound with DynamicResource on its own; only
-            // the strings this file builds in code have to be redrawn by hand.
+            // Only strings built in code need redrawing on a language switch.
             Localization.Changed += OnLanguageChanged;
 
-            // Tunnelling, so the shortcut capture sees the keystroke before the focused control
-            // turns it into a click, a caret move or a combo-box jump.
+            // Tunnelling, so shortcut capture sees keys before the focused control acts on them.
             PreviewKeyDown += OnPreviewKeyDownForHotkey;
-
-            // Bubbling, so a focused text box or an open drop-down gets its keys first.
             KeyDown += OnShortcutKeyDown;
         }
 
@@ -140,9 +128,6 @@ namespace GoPray
         {
             AppearanceService.Register(this);
 
-            // Loaded is raised once for a window that is only ever hidden and reshown, which is
-            // this one — but subscribing twice would double every tick, so it costs nothing to
-            // make that guarantee local rather than inherited from WPF's lifecycle.
             if (!_subscribed)
             {
                 _subscribed = true;
@@ -156,11 +141,7 @@ namespace GoPray
             RebuildList(PrayerService.Instance.Snapshot);
         }
 
-        /// <summary>
-        /// First run. Everything is arranged before <see cref="Window.Show"/> so the picker is
-        /// centred and correctly sized in its first frame, instead of flashing up as a stray
-        /// widget-sized card in a corner and then jumping.
-        /// </summary>
+        /// <summary>First run: arranged before Show so the picker's first frame is already right.</summary>
         public void ShowOnboarding()
         {
             Navigate(MainView.Onboarding);
@@ -168,19 +149,13 @@ namespace GoPray
             FocusOnboardingSearch();
         }
 
-        /// <summary>
-        /// ShowActivated="False" and WS_EX_NOACTIVATE both exist for the widget's sake — neither
-        /// may apply while someone is typing a mosque name, so this undoes them for the picker and
-        /// then puts the caret where they are about to type.
-        /// </summary>
+        /// <summary>Takes focus and puts the caret in the search box.</summary>
         private void FocusOnboardingSearch()
         {
             WindowInterop.SetActivatable(this, true);
             Activate();
             WindowInterop.Foreground(this);
 
-            // After the activation above has actually landed, or the box takes logical focus
-            // while the keyboard is still pointed at whatever was in front.
             Dispatcher.BeginInvoke(() =>
             {
                 OnboardingSearchBox.Focus();
@@ -188,72 +163,71 @@ namespace GoPray
             }, DispatcherPriority.Input);
         }
 
-        /// <summary>
-        /// The title bar's close button (and Alt+F4) never really close this window — only
-        /// <see cref="App.Quit"/> does, via <see cref="PrepareForShutdown"/>. Any other close
-        /// request collapses back to the compact widget instead, except during onboarding, where
-        /// there is no tray or widget yet to collapse to, so it quits the app.
-        /// </summary>
+        /// <summary>Close just hides, except during onboarding, where it quits.</summary>
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             if (_appExiting) return;
 
             e.Cancel = true;
-
-            // During onboarding there is no widget to fall back to, so closing means quitting.
             if (!PrayerService.Instance.Settings.OnboardingComplete) { App.Host.Quit(); return; }
 
             Dismiss();
         }
 
-        /// <summary>Lets <see cref="Application.Shutdown"/> actually close this window instead of
-        /// bouncing back to Compact, so quitting the app does not get silently cancelled.</summary>
+        /// <summary>Lets the window really close when the app quits.</summary>
         public void PrepareForShutdown()
         {
             _appExiting = true;
-
-            // The position save is debounced by half a second; quitting inside that window used to
-            // drop a move the user had just made.
             _positionSave.Stop();
-            _settingsCommitDebounce.Stop();
-
-            // Nothing to flush on the way out of a "clear all data" quit — the whole point there
-            // is that the wiped folder stays wiped.
+            if (_settingsCommitDebounce.IsEnabled) CommitSettings();
             if (SettingsService.Suspended) return;
-
             SavePosition();
+        }
+
+        /// <summary>
+        /// Closes the window for good and unhooks it from everything static, so the whole visual
+        /// tree can be collected. The app builds a fresh one on the next open.
+        /// </summary>
+        public void Release()
+        {
+            _appExiting = true;
+            _positionSave.Stop();
+            _searchDebounceTimer.Stop();
+            if (_settingsCommitDebounce.IsEnabled) CommitSettings();
+            _searchCts?.Cancel();
+
+            Localization.Changed -= OnLanguageChanged;
+            if (_subscribed)
+            {
+                ApplicationThemeManager.Changed -= OnThemeChanged;
+                PrayerService.Instance.Changed -= OnDataChanged;
+                PrayerService.Instance.Ticked -= OnTick;
+            }
+            _tasbih?.Detach();
+            _quran?.Detach();
+
+            Close();
         }
 
         private void OnThemeChanged(ApplicationTheme theme, Color accent)
         {
             AppearanceService.Register(this);
-            UpdateDiscordQuickToggle();
 
-            // Everything below is painted with brushes resolved once and cached on the element, so
-            // a theme swap leaves them pointing at the old dictionary's objects until something
-            // rebuilds. Nothing here re-reads a DynamicResource on its own.
-            SupportGlyph.Fill = Ui.Theme(this, PrayerService.Instance.Settings.IsSupporter
-                ? "AccentTextFillColorPrimaryBrush"
-                : "TextFillColorTertiaryBrush");
-
+            // The rows cache brushes resolved from the old theme.
             UpdateDayHeader();
             _listSignature = "";
             RebuildList(PrayerService.Instance.Snapshot);
         }
 
-        // ── Compact: show / hide ───────────────────────────────────────────────
+        // ── Show / hide ────────────────────────────────────────────────────────
 
-        // ── Expanded: show / hide ──────────────────────────────────────────────
-
-        /// <summary>Brings the window up on the given page. The widget is a separate window and
-        /// is deliberately left exactly as it was.</summary>
+        /// <summary>Brings the window up on the given page.</summary>
         public void ShowAt(MainView view)
         {
             bool wasHidden = !IsVisible;
 
             if (wasHidden)
             {
-                PlaceWindow();
                 if (PrayerService.Instance.Settings.OnboardingComplete) LoadSettingsControls();
 
                 if (_dayOffset != 0)
@@ -269,6 +243,7 @@ namespace GoPray
 
             if (wasHidden)
             {
+                PlaceWindow();
                 Show();
                 PlayEntry();
             }
@@ -277,7 +252,7 @@ namespace GoPray
             WindowInterop.Foreground(this);
         }
 
-        /// <summary>Closes the panel back down. Hide, never Close — this window is built once.</summary>
+        /// <summary>Hides the window; the app releases it later if it stays closed.</summary>
         public void Dismiss()
         {
             if (!IsVisible || _dismissing) return;
@@ -306,6 +281,7 @@ namespace GoPray
         {
             _dismissing = false;
             Hide();
+            Hidden?.Invoke();
         }
 
         private bool _dismissing;
@@ -326,34 +302,21 @@ namespace GoPray
                 { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         }
 
-        // ── Mode transitions: low-level visual/window state ───────────────────
-
-        // ── Pin ────────────────────────────────────────────────────────────────
-
         // ── Position ───────────────────────────────────────────────────────────
 
-        /// <summary>Anchored above the widget by default so expanding reads as one motion. Once the
-        /// user turns that off, the window simply reopens wherever they last dragged it.</summary>
+        /// <summary>Above the widget by default; otherwise wherever it was last dragged.</summary>
         private void PlaceWindow()
         {
             var settings = PrayerService.Instance.Settings;
 
-            // The measured size once there is one, never just the declared one. WPF-UI's
-            // FluentWindow style sets MinWidth=460, which silently overrode Width=384: every
-            // placement was computed for a window 76px narrower than the one on screen, so
-            // clamping to the right edge left the timetable's times hanging off the monitor.
             var (width, height) = WindowSize();
 
-            // The monitor the widget is on, not whichever one Windows calls primary. Clamping to
-            // SystemParameters.WorkArea used to yank the expanded window across to the main display
-            // every time it was opened from a widget parked on a second screen.
+            // The widget's monitor, not the primary one.
             var card = App.Host.WidgetBounds;
 
             var work = WindowInterop.WorkAreaAround(App.Host.WidgetWindow ?? (Window)this,
                 Ui.IsPlaced(card) ? card : new Rect(Left, Top, width, height));
 
-            // On first launch the widget has never been shown, so there is nothing to anchor
-            // above. Centre on screen instead.
             if (!Ui.IsPlaced(card))
             {
                 Left = work.Left + (work.Width - width) / 2;
@@ -405,8 +368,7 @@ namespace GoPray
             _positionSave.Start();
         }
 
-        /// <summary>A DPI change, or a size settled only once shown, can leave the window
-        /// mis-anchored or past the screen edge; placing again re-anchors and re-clamps it.</summary>
+        /// <summary>Re-anchors after a size or DPI change.</summary>
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (IsLoaded && IsVisible && !_dismissing) PlaceWindow();
@@ -420,11 +382,9 @@ namespace GoPray
             catch { /* mouse released before the drag loop started */ }
         }
 
-        /// <summary>Routes through the real Close(), so OnClosing's existing collapse-vs-quit
-        /// logic handles it exactly as it would the title bar's own close button.</summary>
         private void ExpandedClose_Click(object sender, RoutedEventArgs e) => Close();
 
-        // ── Data (both compact and expanded read from the same tick/changed events) ────
+        // ── Data ───────────────────────────────────────────────────────────────
 
         private void OnDataChanged()
         {
@@ -435,17 +395,14 @@ namespace GoPray
             UpdateDayHeader();
             UpdatePausedBanner();
 
-            // Most mosque names on Mawaqit are Arabic. In the Naskh face they read as the name on
-            // the mosque's own sign; in Segoe UI, as a form field. A Latin name keeps the UI face.
+            // Arabic mosque names get the Naskh face; Latin names keep the UI font.
             bool arabic = location.Any(c => c >= '؀' && c <= 'ۿ');
             LocationText.FontFamily = arabic
                 ? new FontFamily("Sakkal Majalla, Segoe UI")
                 : (FontFamily)FindResource("S_FontFamily");
             LocationText.FontSize = arabic ? 24 : 18;
 
-            // Only a genuine absence of times warrants a banner. "Cached" means the provider's own
-            // times for today are on screen and simply were not re-checked — nothing is wrong, and
-            // saying so would train people to ignore the bar for when it matters.
+            // Only a real absence of times gets a banner; cached times are still correct.
             bool unavailable = service.Status == DataStatus.Unavailable;
             StatusBar.IsOpen = unavailable;
             if (unavailable)
@@ -454,7 +411,7 @@ namespace GoPray
                 StatusBar.Message = Localization.T("S_NoTimesMessage", PrayerService.ProviderLabel());
             }
 
-            UpdateDiscordQuickToggle();
+            UpdateDiscordRows();
 
             _suppressSettingEvents = true;
             PinToggle.IsChecked = service.Settings.WidgetPinned;
@@ -466,16 +423,13 @@ namespace GoPray
             FitToday();
         }
 
-        /// <summary>
-        /// The timetable is the only thing here that moves with the clock, and its countdown note
-        /// has minute resolution — <see cref="RebuildList"/> short-circuits on an unchanged
-        /// signature, so this is cheap even at the fast tick rate the widget asks for.
-        /// </summary>
-        private void OnTick(PrayerSnapshot snapshot) => RebuildList(snapshot);
+        /// <summary>Cheap: RebuildList returns early unless the minute or the prayer changed.</summary>
+        private void OnTick(PrayerSnapshot snapshot)
+        {
+            if (IsVisible) RebuildList(snapshot);
+        }
 
-        // ── Menu / footer actions ──────────────────────────────────────────────
-
-        // ── Navigation (expanded sub-views) ────────────────────────────────────
+        // ── Navigation ─────────────────────────────────────────────────────────
 
         public void Navigate(MainView view)
         {
@@ -485,147 +439,92 @@ namespace GoPray
             TodayView.Visibility = view == MainView.Today ? Visibility.Visible : Visibility.Collapsed;
             SettingsView.Visibility = view == MainView.Settings ? Visibility.Visible : Visibility.Collapsed;
             OnboardingView.Visibility = view == MainView.Onboarding ? Visibility.Visible : Visibility.Collapsed;
-            SupportView.Visibility = Visibility.Collapsed;
+
+            if (view == MainView.Tasbih) Tasbih.Visibility = Visibility.Visible;
+            else if (_tasbih != null) _tasbih.Visibility = Visibility.Collapsed;
+            if (view == MainView.Quran) Quran.Visibility = Visibility.Visible;
+            else if (_quran != null) _quran.Visibility = Visibility.Collapsed;
+
+            SizeFor(view);
 
             if (view == MainView.Settings && IsLoaded) LoadSettingsControls();
             if (view == MainView.Onboarding) PreselectClockFormat();
             if (view == MainView.Onboarding && IsLoaded) OnboardingSearchBox.Focus();
 
-            // Back from a taller page (support), the timetable takes its own height again.
             if (view == MainView.Today) FitToday();
 
             FadeInView(view switch
             {
                 MainView.Settings => SettingsView,
                 MainView.Onboarding => OnboardingView,
+                MainView.Tasbih => Tasbih,
+                MainView.Quran => Quran,
                 _ => TodayView
             });
         }
 
-        /// <summary>
-        /// Discord presence is the one setting people flip often (on for a stream, off for work),
-        /// so it gets a one-click home in the footer as well as a row in settings.
-        /// </summary>
-        /// <summary>Cross-view transition. Skipped before the window is loaded, where animating
-        /// from zero opacity would just leave the first frame blank.</summary>
-        private void FadeInView(UIElement view) =>
-            Ui.FadeIn(view, IsLoaded && PrayerService.Instance.Settings.AnimationsEnabled);
-
-        private void DiscordQuickToggle_Click(object sender, RoutedEventArgs e)
+        private Views.TasbihView Tasbih
         {
-            var settings = PrayerService.Instance.Settings.Clone();
-            settings.DiscordRpcEnabled = !settings.DiscordRpcEnabled;
-
-            PrayerService.Instance.ApplySettings(settings);
-            App.Host.SyncDiscord(settings.DiscordRpcEnabled);
-
-            _suppressSettingEvents = true;
-            DiscordToggle.IsChecked = settings.DiscordRpcEnabled;
-            DiscordShortcutToggle.IsChecked = settings.ShowDiscordShortcut;
-            _suppressSettingEvents = false;
-
-            UpdateDiscordQuickToggle();
-        }
-
-        private void UpdateDiscordQuickToggle()
-        {
-            var settings = PrayerService.Instance.Settings;
-            bool on = settings.DiscordRpcEnabled;
-
-            // The countdown row only means anything while presence is actually being published.
-            Ui.SetRowEnabled(DiscordCountdownToggle, DiscordCountdownLabel, on);
-
-            DiscordButton.Visibility = settings.ShowDiscordShortcut
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            DiscordIcon.Fill = Ui.Theme(this,
-                on ? "AccentTextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
-            DiscordButton.ToolTip = Localization.T(on ? "S_DiscordOn" : "S_DiscordOff");
-        }
-
-        // ── Support ────────────────────────────────────────────────────────────
-
-        private void UpdateSupportAffordance()
-        {
-            var settings = PrayerService.Instance.Settings;
-
-            if (settings.IsSupporter)
+            get
             {
-                SupportGlyph.Fill = Ui.Theme(this, "AccentTextFillColorPrimaryBrush");
-                SupportButton.ToolTip = "Thank you for supporting GoPray";
-                SupportDot.Visibility = Visibility.Collapsed;
+                if (_tasbih != null) return _tasbih;
+                _tasbih = new Views.TasbihView();
+                _tasbih.BackRequested += () => Navigate(MainView.Today);
+                FeatureHost.Children.Add(_tasbih);
+                return _tasbih;
+            }
+        }
+
+        private Views.QuranView Quran
+        {
+            get
+            {
+                if (_quran != null) return _quran;
+                _quran = new Views.QuranView();
+                _quran.BackRequested += () => Navigate(MainView.Today);
+                FeatureHost.Children.Add(_quran);
+                return _quran;
+            }
+        }
+
+        private const double DefaultWidth = 360;
+        private const double QuranWidth = 440;
+
+        /// <summary>The Quran gets a taller, wider page; everything else the default size.</summary>
+        private void SizeFor(MainView view)
+        {
+            if (view == MainView.Quran)
+            {
+                var work = WindowInterop.WorkAreaAround(this, new Rect(Left, Top, Width, Height));
+                Width = QuranWidth;
+                Height = Math.Max(DefaultHeight, Math.Min(640, work.Height - 24));
                 return;
             }
 
-            SupportGlyph.Fill = Ui.Theme(this, "TextFillColorTertiaryBrush");
-            SupportButton.ToolTip = "Support GoPray";
-
-            if (settings.ShouldHintSupport())
-            {
-                SupportDot.Visibility = Visibility.Visible;
-                settings.SupportPrompt = "hinted";
-                SettingsService.Save(settings);
-            }
-            else
-            {
-                SupportDot.Visibility = settings.SupportPrompt == "hinted"
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-            }
+            Width = DefaultWidth;
+            if (view is MainView.Settings or MainView.Tasbih) Height = DefaultHeight;
         }
 
-        private void Support_Click(object sender, RoutedEventArgs e)
-        {
-            var settings = PrayerService.Instance.Settings;
-            SupportHeadline.Text = Localization.T(
-                settings.IsSupporter ? "S_ThankYouSupporting" : "S_ThankYouUsing");
+        private static bool IsShowing(UIElement? view) => view is { Visibility: Visibility.Visible };
 
-            if (settings.SupportPrompt != "dismissed")
-            {
-                settings.SupportPrompt = "dismissed";
-                SettingsService.Save(settings);
-            }
+        private void OpenTasbih_Click(object sender, RoutedEventArgs e) => Navigate(MainView.Tasbih);
+        private void OpenQuran_Click(object sender, RoutedEventArgs e) => Navigate(MainView.Quran);
 
-            SupportDot.Visibility = Visibility.Collapsed;
-            SettingsView.Visibility = Visibility.Collapsed;
-            SupportView.Visibility = Visibility.Visible;
+        private void FadeInView(UIElement view) =>
+            Ui.FadeIn(view, IsLoaded && PrayerService.Instance.Settings.AnimationsEnabled);
 
-            FitView(SupportView);
-            FadeInView(SupportView);
-        }
-
-        private void CloseSupport_Click(object sender, RoutedEventArgs e)
-        {
-            SupportView.Visibility = Visibility.Collapsed;
-            SettingsView.Visibility = Visibility.Visible;
-
-            FadeInView(SettingsView);
-        }
-
-        private void VisitSite_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo(AppInfo.AuthorUrl) { UseShellExecute = true });
-            }
-            catch (Exception ex) { App.LogError(ex); }
-        }
+        /// <summary>The countdown switch only matters while presence is on.</summary>
+        private void UpdateDiscordRows() =>
+            Ui.SetRowEnabled(DiscordCountdownToggle, DiscordCountdownLabel,
+                PrayerService.Instance.Settings.DiscordRpcEnabled);
 
         private void OpenSettings_Click(object sender, RoutedEventArgs e) => Navigate(MainView.Settings);
         private void BackToToday_Click(object sender, RoutedEventArgs e) => Navigate(MainView.Today);
         private void Quit_Click(object sender, RoutedEventArgs e) => App.Host.Quit();
 
-        /// <summary>
-        /// Wipes settings, the cached timetable and the log, then quits — GoPray starts at the
-        /// location picker next time. Two clicks, because it is not reversible.
-        /// </summary>
+        /// <summary>Wipes everything and quits. Two clicks, because it can't be undone.</summary>
         private void ClearData_Click(object sender, RoutedEventArgs e)
         {
-            // `as`, not a cast: Content is typed object, and a hard cast turns any future
-            // non-string content into an exception on the one button that must never misfire.
-            // Compared against the live resource rather than a literal, so the two-click guard
-            // still works in a language where "Clear" is not the word on the button.
             if (ClearDataButton.Content as string != Localization.T("S_Clear"))
             {
                 SettingsService.ClearAll();
@@ -965,8 +864,10 @@ namespace GoPray
                     // A search in progress is cleared first; Esc again leaves.
                     if (Keyboard.FocusedElement is System.Windows.Controls.TextBox { Text.Length: > 0 } box)
                         box.Text = "";
-                    else if (SupportView.Visibility == Visibility.Visible)
-                        CloseSupport_Click(this, e);
+                    else if (IsShowing(_quran))
+                        _quran!.GoBack();
+                    else if (IsShowing(_tasbih))
+                        Navigate(MainView.Today);
                     else if (SettingsView.Visibility == Visibility.Visible)
                         Navigate(MainView.Today);
                     else
@@ -1041,10 +942,7 @@ namespace GoPray
             FollowWidgetToggle.IsChecked = settings.MainFollowsWidget;
             StartupToggle.IsChecked = settings.StartWithWindows;
             DiscordToggle.IsChecked = settings.DiscordRpcEnabled;
-            // Easy to miss, and expensive to miss: CommitSettings reads every switch on this page
-            // back into settings, so a switch that is never loaded silently writes its unset
-            // default over the saved value the first time any other setting is touched.
-            DiscordShortcutToggle.IsChecked = settings.ShowDiscordShortcut;
+            // Every switch must be loaded here: CommitSettings reads them all back.
             DiscordCountdownToggle.IsChecked = settings.DiscordRpcShowCountdown;
             VolumeSlider.Value = settings.AdhanVolume;
 
@@ -1071,10 +969,7 @@ namespace GoPray
             UpdateVolumeRowState();
             UpdatePreviewState();
             BuildSettingsRail();
-            UpdateSupportAffordance();
 
-            // Patch included: it is the part that distinguishes two builds people actually have
-            // installed, and this line is what they read back when reporting something.
             var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             VersionText.Text = version == null
                 ? "GoPray"
@@ -1222,7 +1117,6 @@ namespace GoPray
             settings.StartWithWindows = StartupToggle.IsChecked == true;
             settings.DiscordRpcEnabled = DiscordToggle.IsChecked == true;
 
-            settings.ShowDiscordShortcut = DiscordShortcutToggle.IsChecked == true;
             settings.DiscordRpcShowCountdown = DiscordCountdownToggle.IsChecked == true;
             settings.AdhanVolume = VolumeSlider.Value;
 
@@ -1268,7 +1162,7 @@ namespace GoPray
 
             UpdateVolumeRowState();
             UpdatePreviewState();
-            UpdateDiscordQuickToggle();
+            UpdateDiscordRows();
 
             // The Hijri line and the iqamah column are both rebuilt from settings rather than
             // from the tick, so they need an explicit nudge.

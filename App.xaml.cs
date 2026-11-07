@@ -3,35 +3,37 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Forms;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using GoPray.Models;
 using GoPray.Services;
-using ContextMenu = System.Windows.Controls.ContextMenu;
-using MenuItem = System.Windows.Controls.MenuItem;
-using Separator = System.Windows.Controls.Separator;
+using Microsoft.Win32;
 
 namespace GoPray
 {
     /// <summary>
-    /// Application host. Owns the tray icon, the single-instance guard and the lifetime of the
-    /// two windows (the widget/full-view window, and the adhan overlay). Windows never create
-    /// each other directly; they route through here so there is exactly one of each.
+    /// Owns the tray icon, the single-instance guard and the windows. The widget lives for the
+    /// whole run; the full window is only built when opened and is released again once it has
+    /// been closed for a while, so someone who only uses the widget never pays for the rest.
     /// </summary>
     public partial class App : Application
     {
         private const string InstanceMutexName = @"Local\GoPray.SingleInstance";
         private const string ActivationEventName = @"Local\GoPray.Activate";
 
+        /// <summary>How long the closed full window is kept around for a quick reopen.</summary>
+        private static readonly TimeSpan ReleaseMainAfter = TimeSpan.FromMinutes(2);
+
         public static App Host => (App)Current;
 
         private Mutex? _mutex;
         private EventWaitHandle? _activationSignal;
-        private NotifyIcon? _tray;
+        private TrayIcon? _tray;
         private ContextMenu? _trayMenu;
         private Window? _menuHost;
-        private readonly DiscordRpcService _discord = new();
+        private DiscordRpcService? _discord;
         private readonly HotkeyService _hotkey = new();
+        private readonly DispatcherTimer _releaseMain = new() { Interval = ReleaseMainAfter };
 
         private WidgetWindow? _widget;
         private MainWindow? _main;
@@ -47,14 +49,12 @@ namespace GoPray
                 return;
             }
 
-            // A fault in one UI handler should not take a background tray app down; record it instead.
+            // A fault in one handler should not take a background tray app down.
             DispatcherUnhandledException += (_, args) =>
             {
                 LogError(args.Exception);
                 args.Handled = true;
             };
-
-            // Background-thread faults cannot be handled, but they can at least be explained.
             AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             {
                 if (args.ExceptionObject is Exception ex) LogError(ex);
@@ -64,76 +64,56 @@ namespace GoPray
 
             var service = PrayerService.Instance;
             service.PrayerDue += OnPrayerDue;
-            service.PrayerApproaching += OnPrayerApproaching;
             service.PrayerReminder += OnPrayerReminder;
             service.Ticked += OnTicked;
             service.Start();
 
-            // Before any window exists, so the first frame is already in the right language and
-            // reading direction rather than flipping once it loads.
+            // Before any window exists, so the first frame is already in the right language.
             Localization.Apply(service.Settings.Language);
             Localization.Changed += OnLanguageChanged;
 
             AppearanceService.Initialize();
 
-            if (service.Settings.FirstRunUtc == null)
-                Persist(s => s.FirstRunUtc = DateTime.UtcNow);
-
-            if (service.Settings.DiscordRpcEnabled) _discord.Enable();
+            if (service.Settings.DiscordRpcEnabled) SyncDiscord(true);
 
             _hotkey.Pressed += ToggleWidget;
             _hotkey.Register(service.Settings.ToggleWidgetHotkey);
 
-            // The Run entry and the saved preference drift apart on their own (a reinstall into a
-            // different folder, a cleanup tool, another machine's roamed settings). Settings win.
+            // The Run entry and the saved preference can drift apart (reinstall, cleanup tools).
             StartupService.Sync(service.Settings.StartWithWindows);
 
-            EnsureWindows();
+            // No countdown to keep fresh while nobody can see the screen.
+            SystemEvents.SessionSwitch += OnSessionSwitch;
 
-            // The tray icon comes up before anything else, including onboarding. Neither window
-            // has a taskbar button by design, so without the tray there is no way back to them
-            // once they fall behind something — during first run that meant a running app with no
-            // reachable UI at all.
+            _releaseMain.Tick += (_, _) => ReleaseMain();
+
+            _widget = new WidgetWindow();
+
+            // Neither window has a taskbar button, so the tray is the way back to them.
             CreateTray();
 
             if (!service.Settings.OnboardingComplete)
-            {
-                // This used to be an empty branch, on the belief that the window's Loaded handler
-                // would take it to the picker. Loaded never fires for a window nobody shows: a
-                // first run put up no window, no tray icon and no way to reach either.
-                _main!.ShowOnboarding();
-            }
+                FullWindow.ShowOnboarding();
             else if (service.Settings.WidgetVisible)
-            {
                 ShowWidget();
-            }
 
             if (service.Settings.CheckForUpdates) _ = CheckForUpdatesAsync();
+
+            // Start-up allocates a lot that is never touched again.
+            Ui.RunAfter(TimeSpan.FromSeconds(10), Memory.Trim);
         }
 
-        /// <summary>
-        /// A quiet start-up check. It never interrupts: the result only reaches the About page, and
-        /// nothing is ever downloaded or installed automatically.
-        /// </summary>
-        private async Task CheckForUpdatesAsync()
-        {
-            LatestUpdate = await UpdateService.CheckAsync();
-        }
+        private async Task CheckForUpdatesAsync() => LatestUpdate = await UpdateService.CheckAsync();
 
-        /// <summary>Result of the last start-up check; the About page reads it when it opens.</summary>
+        /// <summary>Result of the start-up check; only the About page reads it.</summary>
         public UpdateCheck? LatestUpdate { get; private set; }
 
-        /// <summary>Rebuilds the few strings that live outside the resource dictionaries.</summary>
         private void OnLanguageChanged()
         {
-            // The tray menu is built once and cached; its headers are plain strings, not resource
-            // references, so it has to be thrown away and rebuilt in the new language.
             if (_trayMenu != null) { _trayMenu.IsOpen = false; _trayMenu = null; }
-            _trayTip = "";
-            UpdateTrayTip(PrayerService.Instance.Snapshot);
+            UpdateTrayTip(PrayerService.Instance.Snapshot, force: true);
         }
 
-        /// <summary>Applies a language chosen in settings, and stores it.</summary>
         public void SetLanguage(string language)
         {
             Persist(s => s.Language = language);
@@ -149,6 +129,17 @@ namespace GoPray
 
         private void App_Exit(object sender, ExitEventArgs e) => Cleanup();
 
+        private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+        {
+            bool locked = e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect
+                or SessionSwitchReason.RemoteDisconnect;
+            bool unlocked = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect
+                or SessionSwitchReason.RemoteConnect;
+            if (!locked && !unlocked) return;
+
+            Dispatcher.BeginInvoke(() => PrayerService.Instance.SetSessionLocked(locked));
+        }
+
         // ── Single instance ────────────────────────────────────────────────────
 
         private static void SignalRunningInstance()
@@ -161,7 +152,7 @@ namespace GoPray
             catch { }
         }
 
-        /// <summary>Bring the widget forward when the user launches GoPray a second time.</summary>
+        /// <summary>A second launch brings the widget forward instead.</summary>
         private void ListenForActivation()
         {
             _activationSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationEventName);
@@ -174,14 +165,13 @@ namespace GoPray
                     while (signal.WaitOne())
                         Dispatcher.BeginInvoke(new Action(ShowWidget));
                 }
-                catch { /* handle disposed during shutdown */ }
+                catch { /* disposed during shutdown */ }
             })
             { IsBackground = true, Name = "GoPray.Activation" };
 
             thread.Start();
         }
 
-        /// <summary>Appends to a small rolling log so unexpected faults are diagnosable after the fact.</summary>
         internal static void LogError(Exception ex)
         {
             try
@@ -205,68 +195,43 @@ namespace GoPray
             if (_tray != null) return;
             try
             {
-                using var stream = GetResourceStream(new Uri("pack://application:,,,/app.ico"))?.Stream;
-                if (stream == null) return;
-
-                // No ContextMenuStrip: the WinForms menu looks nothing like the rest of the app.
-                _tray = new NotifyIcon
-                {
-                    Icon = new System.Drawing.Icon(stream),
-                    Text = Localization.T("S_AppName"),
-                    Visible = true
-                };
-
-                // Both single-click and double-click open the compact widget — never the
-                // extended view. The full view has its own doors: the widget's chevron, its
-                // context menu, and "Open GoPray" in the tray menu.
-                _tray.MouseClick += (_, args) =>
-                {
-                    if (args.Button == MouseButtons.Left) ShowWidget();
-                    else if (args.Button == MouseButtons.Right) ShowTrayMenu();
-                };
-                _tray.MouseDoubleClick += (_, args) =>
-                {
-                    if (args.Button == MouseButtons.Left) ShowWidget();
-                };
+                _tray = new TrayIcon(Localization.T("S_AppName"));
+                // Left click always shows the widget (never toggles: a widget buried under a
+                // browser counts as "visible", and hiding it then is the opposite of what was meant).
+                _tray.LeftClick += ShowWidget;
+                _tray.RightClick += ShowTrayMenu;
             }
             catch (Exception ex) { LogError(ex); }
         }
 
         /// <summary>
-        /// The tray menu is a WPF ContextMenu so WPF-UI styles it like the rest of the app.
-        /// A WPF popup needs a live PresentationSource to attach to, and the tray icon is not one
-        /// — without a host window it throws. A 1x1 off-screen window provides that anchor, and
-        /// bringing it foreground is what lets the menu dismiss when you click elsewhere.
+        /// A WPF ContextMenu, so it matches the rest of the app. It needs a live window to anchor
+        /// to, and that window has to be foreground for the menu to close on an outside click.
         /// </summary>
         private void ShowTrayMenu()
         {
             try
             {
-                EnsureMenuHost();
+                _menuHost ??= CreateMenuHost();
 
-                // Rebuilt on every open: several entries depend on live state (widget shown, alerts
-                // paused, adhan playing), and a handful of menu items costs nothing to make.
                 if (_trayMenu != null) _trayMenu.IsOpen = false;
                 _trayMenu = BuildTrayMenu();
 
-                var cursor = WindowInterop.CursorPosition(_menuHost!);
-
+                var cursor = WindowInterop.CursorPosition(_menuHost);
                 _trayMenu.PlacementTarget = _menuHost;
                 _trayMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint;
                 _trayMenu.HorizontalOffset = cursor.X;
                 _trayMenu.VerticalOffset = cursor.Y;
 
-                WindowInterop.Foreground(_menuHost!);
+                WindowInterop.Foreground(_menuHost);
                 _trayMenu.IsOpen = true;
             }
             catch (Exception ex) { LogError(ex); }
         }
 
-        private void EnsureMenuHost()
+        private static Window CreateMenuHost()
         {
-            if (_menuHost != null) return;
-
-            _menuHost = new Window
+            var host = new Window
             {
                 Width = 1,
                 Height = 1,
@@ -275,61 +240,65 @@ namespace GoPray
                 WindowStyle = WindowStyle.None,
                 ShowInTaskbar = false,
                 AllowsTransparency = true,
-                Background = System.Windows.Media.Brushes.Transparent,
+                Background = Brushes.Transparent,
                 ShowActivated = false
             };
-            _menuHost.Show();
+            host.Show();
+            return host;
         }
 
         private ContextMenu BuildTrayMenu()
         {
             var menu = new ContextMenu { StaysOpen = false };
 
-            // Only while it is actually playing: with the overlay off there is nothing on screen
-            // to click, and this was the one way to silence an adhan that had already started.
             if (AdhanSoundService.IsPlaying)
             {
-                menu.Items.Add(Item(Localization.T("S_StopAdhan"), StopAdhan));
+                menu.Items.Add(Item("S_StopAdhan", StopAdhan));
+                menu.Items.Add(new Separator());
+            }
+            else if (QuranPlayer.IsActive)
+            {
+                menu.Items.Add(Item(QuranPlayer.IsPlaying ? "S_PauseRecitation" : "S_ResumeRecitation", QuranPlayer.Toggle));
+                menu.Items.Add(Item("S_StopRecitation", QuranPlayer.Stop));
                 menu.Items.Add(new Separator());
             }
 
-            menu.Items.Add(Item(Localization.T("S_Open"), () => ShowMain(MainView.Today)));
-            menu.Items.Add(Item(Localization.T(
-                _widget is { IsCardVisible: true } ? "S_HideWidget" : "S_ShowWidget"), ToggleWidget));
-            menu.Items.Add(Item(Localization.T("S_RefreshTimes"), () => _ = PrayerService.Instance.ForceRefreshAsync()));
+            menu.Items.Add(Item("S_Open", () => ShowMain(MainView.Today)));
+            menu.Items.Add(Item(_widget is { IsCardVisible: true } ? "S_HideWidget" : "S_ShowWidget", ToggleWidget));
+            menu.Items.Add(Item("S_Tasbih", () => ShowMain(MainView.Tasbih)));
+            menu.Items.Add(Item("S_Quran", () => ShowMain(MainView.Quran)));
             menu.Items.Add(new Separator());
 
-            var settings = PrayerService.Instance.Settings;
-            if (settings.AlertsPaused)
+            if (PrayerService.Instance.Settings.AlertsPaused)
             {
-                menu.Items.Add(Item(Localization.T("S_ResumeAlerts"), ResumeAlerts));
+                menu.Items.Add(Item("S_ResumeAlerts", ResumeAlerts));
             }
             else
             {
                 var pause = new MenuItem { Header = Localization.T("S_PauseAlerts") };
-                pause.Items.Add(Item(Localization.T("S_PauseHour"), () => PauseAlerts(TimeSpan.FromHours(1))));
-                pause.Items.Add(Item(Localization.T("S_PauseTomorrow"), () => PauseAlerts(null)));
+                pause.Items.Add(Item("S_PauseHour", () => PauseAlerts(TimeSpan.FromHours(1))));
+                pause.Items.Add(Item("S_PauseTomorrow", () => PauseAlerts(null)));
                 menu.Items.Add(pause);
             }
-            menu.Items.Add(Item(Localization.T("S_Settings"), () => ShowMain(MainView.Settings)));
+            menu.Items.Add(Item("S_RefreshTimes", () => _ = PrayerService.Instance.ForceRefreshAsync()));
+            menu.Items.Add(Item("S_Settings", () => ShowMain(MainView.Settings)));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item(Localization.T("S_Quit"), Quit));
+            menu.Items.Add(Item("S_Quit", Quit));
 
             return menu;
 
-            static MenuItem Item(string header, Action action)
+            static MenuItem Item(string key, Action action)
             {
-                var item = new MenuItem { Header = header };
+                var item = new MenuItem { Header = Localization.T(key) };
                 item.Click += (_, _) => action();
                 return item;
             }
         }
 
-        /// <summary>
-        /// The tray icon's hover text: the next prayer and how long until it, with the pause noted
-        /// underneath. Rewritten only when it changes — at most once a minute.
-        /// </summary>
-        private void UpdateTrayTip(PrayerSnapshot snapshot)
+        private string _trayTipKey = "";
+
+        /// <summary>Next prayer and the wait, plus the pause. Only rewritten when it changes.</summary>
+        private void UpdateTrayTip(PrayerSnapshot snapshot, bool force = false)
         {
             if (_tray == null) return;
 
@@ -352,23 +321,14 @@ namespace GoPray
             var paused = PrayerService.PausedLabel();
             if (paused.Length > 0) tip += "\n" + paused;
 
-            // NotifyIcon refuses anything over 127 characters outright.
-            if (tip.Length > 127) tip = tip[..127];
-            if (tip == _trayTip) return;
-            _trayTip = tip;
-
-            try { _tray.Text = tip; } catch { }
+            if (!force && tip == _trayTipKey) return;
+            _trayTipKey = tip;
+            _tray.Tip = tip.Replace("⁦", "").Replace("⁩", "");
         }
-
-        private string _trayTip = "";
 
         // ── Pausing ────────────────────────────────────────────────────────────
 
-        /// <summary>
-        /// Silences alerts for <paramref name="length"/>, or until midnight when null. Anything
-        /// already sounding stops too — pausing in the middle of an adhan should not leave it
-        /// playing to the end.
-        /// </summary>
+        /// <summary>Silences alerts for <paramref name="length"/>, or until midnight when null.</summary>
         public void PauseAlerts(TimeSpan? length)
         {
             var until = length is { } span ? DateTime.Now + span : DateTime.Today.AddDays(1);
@@ -385,67 +345,56 @@ namespace GoPray
             UpdateTrayTip(PrayerService.Instance.Snapshot);
         }
 
-        /// <summary>Stops the adhan, and the overlay with it if one is up.</summary>
         public void StopAdhan()
         {
             if (_overlay != null) _overlay.Dismiss();
             else if (AdhanSoundService.IsPlaying) AdhanSoundService.FadeOutAndStop();
         }
 
-        private void ShowBalloon(string title, string message)
-        {
-            try { _tray?.ShowBalloonTip(5000, title, message, ToolTipIcon.Info); }
-            catch { }
-        }
-
         // ── Windows ────────────────────────────────────────────────────────────
 
-        /// <summary>
-        /// Both windows are built once here and kept for the app's whole run; they are only ever
-        /// hidden. Two separate windows — rather than one window in two states — is what lets the
-        /// widget stay on the desktop while the full view is open. The old flickering-double-widget
-        /// race came from <i>recreating</i> a window on every show, not from having two of them, so
-        /// nothing here reintroduces it.
-        /// </summary>
-        private void EnsureWindows()
+        /// <summary>The full window, built on first use.</summary>
+        private MainWindow FullWindow
         {
-            if (_widget == null)
+            get
             {
-                _widget = new WidgetWindow();
-            }
+                _releaseMain.Stop();
+                if (_main != null) return _main;
 
-            if (_main == null)
-            {
                 _main = new MainWindow();
-
-                // The full view is the one that behaves like an application window, so it is the
-                // one WPF should consider the main window.
-                Current.MainWindow = _main;
+                _main.Hidden += OnMainHidden;
+                return _main;
             }
         }
 
+        private void OnMainHidden()
+        {
+            // Onboarding never ends hidden; anything else can be rebuilt on the next open.
+            if (PrayerService.Instance.Settings.OnboardingComplete) _releaseMain.Start();
+        }
+
+        /// <summary>Drops the closed full window so its visual tree can be collected.</summary>
+        private void ReleaseMain()
+        {
+            _releaseMain.Stop();
+            if (_main == null || _main.IsVisible) return;
+
+            var main = _main;
+            _main = null;
+            main.Hidden -= OnMainHidden;
+            main.Release();
+
+            Dispatcher.BeginInvoke(Memory.Trim, DispatcherPriority.ApplicationIdle);
+        }
+
         /// <summary>
-        /// Puts the widget on screen and lifts it to the front. Deliberately not a toggle, which is
-        /// what the tray icon used to do and what made it feel broken:
-        ///
-        /// <list type="bullet">
-        /// <item>The widget is never activated, so "visible" and "visible where you can see it" are
-        /// different things. Clicking the tray to fetch a widget buried under a browser hid it
-        /// instead — the one outcome the user certainly did not want.</item>
-        /// <item>The old handler deferred its action by the system double-click time (500ms by
-        /// default) to tell single from double clicks apart, so every click felt dead. Clicking
-        /// again out of impatience then registered as a double-click and opened the full window.</item>
-        /// <item>A click landing during the 180ms hide animation was swallowed entirely, because
-        /// the widget still counted as visible while fading out.</item>
-        /// </list>
-        ///
-        /// Show-and-raise has one outcome, needs no timer, and is safe to repeat. Hiding lives in
-        /// the tray menu and on the global shortcut, both of which are unambiguous.
+        /// Puts the widget on screen and lifts it to the front. Deliberately not a toggle: the
+        /// widget never takes focus, so "visible" and "visible where you can see it" differ, and a
+        /// toggle would hide a buried widget the user was trying to fetch.
         /// </summary>
         public void ShowWidget()
         {
             CreateTray();
-            EnsureWindows();
             _widget!.ShowCard();
             Persist(s => s.WidgetVisible = true);
         }
@@ -456,12 +405,8 @@ namespace GoPray
             Persist(s => s.WidgetVisible = false);
         }
 
-        /// <summary>The settings switch. Now that the widget is its own window it can simply be
-        /// shown or hidden straight away, even while the settings page is open.</summary>
         public void SetWidgetVisible(bool visible)
         {
-            EnsureWindows();
-
             if (visible) ShowWidget();
             else HideWidget();
         }
@@ -472,57 +417,32 @@ namespace GoPray
             else ShowWidget();
         }
 
-        /// <summary>Screen rectangle of the widget card, for anchoring the full view and the
-        /// adhan overlay. Empty when the widget has never been placed.</summary>
+        /// <summary>Screen rectangle of the widget, for anchoring the full view and the overlay.</summary>
         public Rect WidgetBounds => _widget?.CardBounds ?? default;
 
-        /// <summary>The widget window, for DPI reference when the main window is not yet shown.</summary>
         internal Window? WidgetWindow => _widget;
 
-        /// <summary>Pushes preference changes into the live widget.</summary>
         public void ApplyWidgetPreferences() => _widget?.ApplyPreferences();
 
-        /// <summary>Re-reads settings into the full view's controls, for changes made elsewhere
-        /// (the widget's own pin button, the tray).</summary>
+        /// <summary>Re-reads settings into the full view after a change made elsewhere.</summary>
         public void RefreshMainSettings() => _main?.ReloadSettingsIfShowing();
 
-        /// <summary>The widget's chevron: opens the full view, or closes it if already showing.</summary>
         public void ToggleMain()
         {
-            EnsureWindows();
-            if (_main!.IsVisible) _main.Dismiss();
+            if (_main is { IsVisible: true }) _main.Dismiss();
             else ShowMain(MainView.Today);
         }
 
-        public void ShowMain(MainView view)
-        {
-            EnsureWindows();
-            _main!.ShowAt(view);
-        }
+        public void ShowMain(MainView view) => FullWindow.ShowAt(view);
 
-        /// <summary>Called once onboarding completes: the widget becomes the app's home.</summary>
         public void CompleteOnboarding()
         {
             CreateTray();
-            EnsureWindows();
-            _main!.Dismiss();
+            _main?.Dismiss();
             ShowWidget();
         }
 
         // ── Prayer events ──────────────────────────────────────────────────────
-
-        /// <summary>
-        /// A few seconds out. Opens the overlay early so it can count the last seconds down and be
-        /// settled by the time the adhan starts, instead of appearing on top of it.
-        /// </summary>
-        private void OnPrayerApproaching(string prayer, string time)
-        {
-            var settings = PrayerService.Instance.Settings;
-            if (!settings.AdhanOverlayEnabled || !settings.ShouldAlert(prayer)) return;
-
-            ShowAdhanOverlay(prayer, PrayerService.FormatClock(time, settings.Is24Hour),
-                (int)PrayerService.LeadIn.TotalSeconds);
-        }
 
         private void OnPrayerDue(string prayer, string time)
         {
@@ -531,54 +451,39 @@ namespace GoPray
 
             var display = PrayerService.FormatClock(time, settings.Is24Hour);
 
-            // Counts how often GoPray has actually done its job; the support icon uses this to
-            // decide whether it has earned the right to hint once.
-            Persist(s => s.RemindersDelivered++);
+            // The adhan takes over from any recitation; it can be resumed afterwards.
+            QuranPlayer.Pause();
 
             if (settings.AdhanOverlayEnabled)
-            {
-                // The lead-in normally opened this already, and it starts its own adhan when the
-                // count reaches zero. Opening a second one here would restart the animation and
-                // cut the sound off a moment after it began.
-                if (_overlay?.PrayerKey != prayer) ShowAdhanOverlay(prayer, display);
-            }
+                ShowAdhanOverlay(prayer, display);
             else if (settings.ShouldPlayAdhan(prayer))
-            {
                 AdhanSoundService.Play(settings.AdhanVolume);
-            }
 
-            // The overlay is its own on-screen alert; only fall back to a toast without it.
             if (settings.NotificationsEnabled && !settings.AdhanOverlayEnabled)
-                ShowBalloon(Localization.T("S_TimeFor", Localization.Prayer(prayer)), display);
+                _tray?.ShowBalloon(Localization.T("S_TimeFor", Localization.Prayer(prayer)), Clean(display));
         }
 
-        /// <summary>
-        /// The heads-up a few minutes out. Always a quiet notification — never the overlay or the
-        /// adhan, which belong to the prayer time itself. Its own setting is the opt-in, so it does
-        /// not also wait on the "Windows notification" switch, which only covers the overlay-off case.
-        /// </summary>
+        /// <summary>The heads-up a few minutes out: always a quiet notification, never the adhan.</summary>
         private void OnPrayerReminder(string prayer, string time, int minutes)
         {
             var settings = PrayerService.Instance.Settings;
             if (!settings.AlertFor(prayer).Enabled || settings.AlertsPaused) return;
 
-            ShowBalloon(Localization.T("S_PrayerInMinutes", Localization.Prayer(prayer), minutes),
-                PrayerService.FormatClock(time, settings.Is24Hour));
+            _tray?.ShowBalloon(Localization.T("S_PrayerInMinutes", Localization.Prayer(prayer), minutes),
+                Clean(PrayerService.FormatClock(time, settings.Is24Hour)));
         }
 
-        /// <summary>Runs the real reminder on demand so the user can see what they configured.</summary>
-        public void PreviewReminder(string prayer, string displayTime)
-            => ShowAdhanOverlay(prayer, displayTime);
+        /// <summary>Strips the bidi isolates FormatClock adds; a notification shows them as boxes.</summary>
+        private static string Clean(string text) => text.Replace("⁦", "").Replace("⁩", "");
 
-        private void ShowAdhanOverlay(string prayer, string displayTime, int leadInSeconds = 0)
+        public void PreviewReminder(string prayer, string displayTime) => ShowAdhanOverlay(prayer, displayTime);
+
+        private void ShowAdhanOverlay(string prayer, string displayTime)
         {
             _overlay?.Dismiss();
 
-            // The outgoing overlay closes on a fade, so its Closed fires *after* this assignment.
-            // Clearing the field unconditionally in that handler wiped the reference to the
-            // overlay now on screen, which then could never be dismissed — two reminders in quick
-            // succession left one stranded. Only the current overlay may clear the field.
-            var overlay = new AdhanOverlayWindow(prayer, displayTime, leadInSeconds);
+            // The old overlay's Closed fires after this assignment; only the current one may clear it.
+            var overlay = new AdhanOverlayWindow(prayer, displayTime);
             overlay.Closed += (_, _) => { if (ReferenceEquals(_overlay, overlay)) _overlay = null; };
 
             _overlay = overlay;
@@ -590,7 +495,7 @@ namespace GoPray
             UpdateTrayTip(snapshot);
 
             var settings = PrayerService.Instance.Settings;
-            if (!settings.DiscordRpcEnabled) return;
+            if (!settings.DiscordRpcEnabled || _discord == null) return;
 
             if (!snapshot.HasData) { _discord.ShowWaiting(); return; }
 
@@ -598,13 +503,13 @@ namespace GoPray
                 settings.LocationLabel(), settings.DiscordRpcShowCountdown);
         }
 
+        /// <summary>The Discord library is only loaded once presence is actually switched on.</summary>
         public void SyncDiscord(bool enabled)
         {
-            if (enabled) _discord.Enable();
-            else _discord.Disable();
+            if (enabled) (_discord ??= new DiscordRpcService()).Enable();
+            else _discord?.Disable();
         }
 
-        /// <summary>Mutates and saves settings without triggering a source refetch.</summary>
         private static void Persist(Action<AppSettings> mutate)
         {
             var settings = PrayerService.Instance.Settings;
@@ -622,10 +527,7 @@ namespace GoPray
             Shutdown();
         }
 
-        /// <summary>
-        /// Quits without letting anything flush its state to disk. Used right after the data folder
-        /// has been deleted, where the ordinary save-on-close would recreate it immediately.
-        /// </summary>
+        /// <summary>Quits without saving anything, right after the data folder was deleted.</summary>
         public void QuitWithoutSaving()
         {
             SettingsService.Suspended = true;
@@ -639,24 +541,22 @@ namespace GoPray
             if (_cleaned) return;
             _cleaned = true;
 
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
             try { AdhanSoundService.Stop(); } catch { }
-            try { _discord.Dispose(); } catch { }
+            try { QuranPlayer.Stop(); } catch { }
+            try { _discord?.Dispose(); } catch { }
             try { _hotkey.Dispose(); } catch { }
 
             if (_trayMenu != null) { _trayMenu.IsOpen = false; _trayMenu = null; }
             if (_menuHost != null) { try { _menuHost.Close(); } catch { } _menuHost = null; }
 
-            if (_tray != null)
-            {
-                _tray.Visible = false;
-                _tray.Dispose();
-                _tray = null;
-            }
+            try { _tray?.Dispose(); } catch { }
+            _tray = null;
 
             try { _activationSignal?.Dispose(); } catch { }
             try { _mutex?.Dispose(); } catch { }
         }
     }
 
-    public enum MainView { Today, Settings, Onboarding }
+    public enum MainView { Today, Settings, Onboarding, Tasbih, Quran }
 }

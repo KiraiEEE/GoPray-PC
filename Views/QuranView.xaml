@@ -1,0 +1,158 @@
+<UserControl x:Class="GoPray.Views.QuranView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:local="clr-namespace:GoPray.Views">
+    <UserControl.Resources>
+        <DataTemplate x:Key="RowTemplate" DataType="{x:Type local:QuranListRow}">
+            <Grid Margin="0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="34"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Badge}" VerticalAlignment="Center" FontSize="12"
+                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                           Typography.NumeralAlignment="Tabular"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Subtitle}" FontSize="11" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Arabic}" FontFamily="{Binding ArabicFont}"
+                           FontSize="22" VerticalAlignment="Center" Margin="10,0,4,0"
+                           FlowDirection="RightToLeft"/>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Margin="16,0,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <ui:Button Appearance="Transparent" BorderThickness="0" CornerRadius="16" Padding="8" Margin="-8,0,6,0"
+                       Click="Back_Click" ToolTip="{DynamicResource S_Back}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowLeft24" FontSize="16"/></ui:Button.Icon>
+            </ui:Button>
+            <ui:TextBlock x:Name="TitleText" Grid.Column="1" Text="{DynamicResource S_Quran}"
+                          FontTypography="Subtitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+
+            <ui:Button x:Name="BookmarksButton" Grid.Column="2" Appearance="Transparent" BorderThickness="0"
+                       CornerRadius="16" Padding="7" Click="Bookmarks_Click" ToolTip="{DynamicResource S_QuranBookmarks}">
+                <ui:Button.Icon><ui:SymbolIcon x:Name="BookmarksIcon" Symbol="BookmarkMultiple24" FontSize="16"/></ui:Button.Icon>
+            </ui:Button>
+
+            <StackPanel x:Name="ReaderTools" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed">
+                <ui:Button Appearance="Transparent" BorderThickness="0" CornerRadius="16"
+                           Padding="7" Click="Translation_Click" ToolTip="{DynamicResource S_QuranTranslation}">
+                    <ui:Button.Icon><ui:SymbolIcon x:Name="TranslationIcon" Symbol="Translate24" FontSize="15"/></ui:Button.Icon>
+                </ui:Button>
+                <ui:Button Appearance="Transparent" BorderThickness="0" CornerRadius="16" Padding="7"
+                           Click="Smaller_Click" ToolTip="{DynamicResource S_QuranSmaller}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="ZoomOut24" FontSize="15"/></ui:Button.Icon>
+                </ui:Button>
+                <ui:Button Appearance="Transparent" BorderThickness="0" CornerRadius="16" Padding="7"
+                           Click="Larger_Click" ToolTip="{DynamicResource S_QuranLarger}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="ZoomIn24" FontSize="15"/></ui:Button.Icon>
+                </ui:Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- ═══ Surah list / bookmarks ═══ -->
+        <Grid x:Name="ListPanel" Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <ui:TextBox x:Name="SearchBox" PlaceholderText="{DynamicResource S_QuranSearch}"
+                        TextChanged="Search_TextChanged">
+                <ui:TextBox.Icon><ui:SymbolIcon Symbol="Search24"/></ui:TextBox.Icon>
+            </ui:TextBox>
+
+            <ui:Button x:Name="ContinueButton" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed"
+                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,7"
+                       Click="Continue_Click">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Bookmark24" FontSize="15"/></ui:Button.Icon>
+            </ui:Button>
+
+            <ui:ListView x:Name="SurahList" Grid.Row="2" Margin="0,8,0,0"
+                         HorizontalContentAlignment="Stretch"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         ItemTemplate="{StaticResource RowTemplate}"
+                         SelectionChanged="Row_Selected"/>
+
+            <TextBlock x:Name="ListStatus" Grid.Row="2" Margin="4,16,4,0" TextWrapping="Wrap"
+                       FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Grid>
+
+        <!-- ═══ Reader ═══ -->
+        <Grid x:Name="ReaderPanel" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Pages of the mushaf, virtualized: only the pages on screen are laid out. -->
+            <Border x:Name="Paper" CornerRadius="8" ClipToBounds="True" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <ItemsControl x:Name="Pages" VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Standard"
+                              VirtualizingPanel.ScrollUnit="Pixel">
+                    <ItemsControl.Template>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="False"
+                                          Padding="18,4,12,8" ScrollChanged="Scroller_ScrollChanged">
+                                <ItemsPresenter/>
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </ItemsControl.Template>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Border>
+
+            <TextBlock x:Name="ReaderStatus" Margin="16" TextWrapping="Wrap" FontSize="12"
+                       VerticalAlignment="Top" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+
+            <!-- Recitation -->
+            <Grid Grid.Row="1" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <ComboBox x:Name="ReciterCombo" MinWidth="0" HorizontalAlignment="Left" MaxWidth="230"
+                              SelectionChanged="Reciter_Changed" ToolTip="{DynamicResource S_QuranReciter}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" FlowDirection="LeftToRight">
+                    <TextBlock x:Name="PlayerStatus" VerticalAlignment="Center" FontSize="11" Margin="0,0,6,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <ui:Button Appearance="Transparent" BorderThickness="0" CornerRadius="16" Padding="7"
+                               Click="Previous_Click" ToolTip="{DynamicResource S_QuranPrevious}">
+                        <ui:Button.Icon><ui:SymbolIcon Symbol="Previous24" FontSize="16"/></ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button x:Name="PlayButton" Appearance="Primary" CornerRadius="18" Padding="9" Margin="2,0"
+                               Click="Play_Click" ToolTip="{DynamicResource S_QuranPlay}">
+                        <ui:Button.Icon><ui:SymbolIcon x:Name="PlayIcon" Symbol="Play24" Filled="True" FontSize="16"/></ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Transparent" BorderThickness="0" CornerRadius="16" Padding="7"
+                               Click="Next_Click" ToolTip="{DynamicResource S_QuranNext}">
+                        <ui:Button.Icon><ui:SymbolIcon Symbol="Next24" FontSize="16"/></ui:Button.Icon>
+                    </ui:Button>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

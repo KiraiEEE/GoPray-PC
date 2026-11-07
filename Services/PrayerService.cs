@@ -67,20 +67,13 @@ namespace GoPray.Services
         private static readonly TimeSpan IdleTick = TimeSpan.FromSeconds(20);
 
         /// <summary>
-        /// How long before a prayer the reminder opens, so the overlay can count the last seconds
-        /// down instead of appearing on top of the adhan.
-        /// </summary>
-        public static readonly TimeSpan LeadIn = TimeSpan.FromSeconds(5);
-
-        /// <summary>
         /// Within this of the next prayer the tick runs at full resolution no matter what is on
-        /// screen. Without it the idle rate would step straight over the five-second lead-in.
+        /// screen, so the adhan lands on the second rather than up to an idle tick late.
         /// </summary>
         private static readonly TimeSpan PrecisionWindow = TimeSpan.FromSeconds(90);
 
         private readonly DispatcherTimer _timer = new() { Interval = VisibleTick };
         private readonly HashSet<string> _fired = new();
-        private readonly HashSet<string> _announced = new();
         private readonly HashSet<string> _reminded = new();
         private readonly SemaphoreSlim _fetchGate = new(1, 1);
 
@@ -88,6 +81,7 @@ namespace GoPray.Services
         private DateTime _nextRefreshAt = DateTime.MinValue;
         private bool _started;
         private bool _displayActive;
+        private bool _sessionLocked;
 
         private PrayerService() { }
 
@@ -105,10 +99,6 @@ namespace GoPray.Services
         public event Action<PrayerSnapshot>? Ticked;
         /// <summary>A prayer time just arrived (at most once per prayer per day).</summary>
         public event Action<string, string>? PrayerDue;
-        /// <summary><see cref="LeadIn"/> before a prayer, so the reminder can open and count down.
-        /// Fires at most once per prayer per day, and may be missed if the machine was asleep —
-        /// <see cref="PrayerDue"/> is always the authoritative one.</summary>
-        public event Action<string, string>? PrayerApproaching;
         /// <summary><see cref="AppSettings.ReminderMinutesBefore"/> ahead of a prayer, with that
         /// many minutes. At most once per prayer per day; never fires while the setting is off.</summary>
         public event Action<string, string, int>? PrayerReminder;
@@ -156,13 +146,22 @@ namespace GoPray.Services
             if (active) { Recompute(); Ticked?.Invoke(Snapshot); }
         }
 
+        /// <summary>Locked screen: nothing to draw, so the countdown can idle like a hidden widget.</summary>
+        public void SetSessionLocked(bool locked)
+        {
+            if (_sessionLocked == locked) return;
+            _sessionLocked = locked;
+            ApplyTickInterval();
+            if (!locked) { Recompute(); Ticked?.Invoke(Snapshot); }
+        }
+
         /// <summary>
         /// Full resolution while a countdown is visible, or while a prayer is close enough that the
         /// lead-in and due detection need the precision; the idle rate otherwise.
         /// </summary>
         private void ApplyTickInterval()
         {
-            bool precise = _displayActive
+            bool precise = (_displayActive && !_sessionLocked)
                 || (Snapshot.HasData && Snapshot.Remaining > TimeSpan.Zero
                     && Snapshot.Remaining <= PrecisionWindow);
 
@@ -186,7 +185,6 @@ namespace GoPray.Services
         /// </summary>
         public Task ForceRefreshAsync() => FetchAsync(force: true);
 
-        /// <summary>Persist and adopt edited settings, refetching only when the source actually changed.</summary>
         /// <summary>Silences every alert until <paramref name="until"/>; null resumes them.</summary>
         public void PauseAlerts(DateTime? until)
         {
@@ -195,6 +193,7 @@ namespace GoPray.Services
             ApplySettings(settings);
         }
 
+        /// <summary>Persist and adopt edited settings, refetching only when the source actually changed.</summary>
         public void ApplySettings(AppSettings updated)
         {
             bool sourceChanged = updated.LocationKey() != Settings.LocationKey();
@@ -326,12 +325,10 @@ namespace GoPray.Services
             ApplyTickInterval();
         }
 
-        /// <summary>Re-arms every prayer for the day. The sets are always cleared together —
-        /// an announced-but-never-fired prayer would keep its lead-in suppressed forever.</summary>
+        /// <summary>Re-arms every prayer for the day.</summary>
         private void ResetAlerts()
         {
             _fired.Clear();
-            _announced.Clear();
             _reminded.Clear();
         }
 
@@ -349,7 +346,6 @@ namespace GoPray.Services
                 if (!TryParse(time, DateTime.Today, out var at)) continue;
 
                 var key = $"{now:yyyyMMdd}|{name}";
-                var until = at - now;
 
                 // Same window as the adhan itself, so the idle tick cannot step over it — and a
                 // machine that wakes after the window simply skips a heads-up that is now stale.
@@ -359,11 +355,6 @@ namespace GoPray.Services
                     if (sinceReminder >= TimeSpan.Zero && sinceReminder < DueWindow && _reminded.Add(key))
                         PrayerReminder?.Invoke(name, time, remindBefore);
                 }
-
-                // Lead-in first: the reminder opens a few seconds early and counts the last
-                // seconds down, so the adhan starts against an overlay that is already settled.
-                if (until > TimeSpan.Zero && until <= LeadIn && _announced.Add(key))
-                    PrayerApproaching?.Invoke(name, time);
 
                 var late = now - at;
                 if (late < TimeSpan.Zero || late >= DueWindow) continue;

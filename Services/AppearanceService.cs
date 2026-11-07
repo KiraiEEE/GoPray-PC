@@ -104,6 +104,29 @@ namespace GoPray.Services
             Style(window);
         }
 
+        /// <summary>Windows' own "Transparency effects" switch (Personalization → Colors).</summary>
+        public static bool TransparencyEnabled
+        {
+            get
+            {
+                try
+                {
+                    return Registry.GetValue(
+                        @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                        "EnableTransparency", 1) is not int value || value != 0;
+                }
+                catch { return true; }
+            }
+        }
+
+        /// <summary>
+        /// The full window shows the desktop through it (Acrylic) when Windows has transparency
+        /// on; small, always-visible surfaces keep Mica, which only tints with the wallpaper and
+        /// costs nothing to keep up to date as windows move behind it.
+        /// </summary>
+        private static WindowBackdropType BackdropFor(Window window) =>
+            window is MainWindow && TransparencyEnabled ? WindowBackdropType.Acrylic : WindowBackdropType.Mica;
+
         private static void Style(Window window)
         {
             // A layered window draws its own pixels and cannot host a DWM material; the adhan
@@ -115,7 +138,10 @@ namespace GoPray.Services
                 var theme = ApplicationThemeManager.GetAppTheme();
 
                 WindowInterop.SetImmersiveDarkMode(window, theme == ApplicationTheme.Dark);
-                WindowBackgroundManager.UpdateBackground(window, theme, WindowBackdropType.Mica);
+                var backdrop = BackdropFor(window);
+                if (window is FluentWindow fluent && fluent.WindowBackdropType != backdrop)
+                    fluent.WindowBackdropType = backdrop;
+                WindowBackgroundManager.UpdateBackground(window, theme, backdrop);
             }
             catch (Exception ex) { App.LogError(ex); }
         }

@@ -79,7 +79,12 @@ namespace GoPray.Services
                 s.Provider = ApiProvider.Aladhan;
             if (!new[] { "Full", "Compact", "Countdown" }.Contains(s.WidgetLayout)) s.WidgetLayout = "Full";
             if (!new[] { "Small", "Default", "Large" }.Contains(s.WidgetTextSize)) s.WidgetTextSize = "Default";
-            if (!new[] { "never", "hinted", "dismissed" }.Contains(s.SupportPrompt)) s.SupportPrompt = "never";
+            s.TasbihStep = Math.Clamp(s.TasbihStep, 0, 2);
+            s.TasbihCount = Math.Clamp(s.TasbihCount, 0, 32);
+            s.TasbihTotal = Math.Max(0, s.TasbihTotal);
+            s.QuranLastSurah = Math.Clamp(s.QuranLastSurah, 0, 114);
+            s.QuranLastAyah = Math.Max(0, s.QuranLastAyah);
+            s.QuranFontSize = double.IsFinite(s.QuranFontSize) ? Math.Clamp(s.QuranFontSize, 18, 44) : 26;
 
             // AllowNamedFloatingPointLiterals lets NaN/Infinity round-trip through the file. A
             // non-finite coordinate silently defeats every later clamp (NaN fails all comparisons)
