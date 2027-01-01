@@ -175,6 +175,9 @@
     <sys:String x:Key="S_Download">تنزيل</sys:String>
 
     <!-- ── About ───────────────────────────────────────────────────────────── -->
+    <sys:String x:Key="S_SupportTitle">دعم المشروع</sys:String>
+    <sys:String x:Key="S_SupportNote">غو براي مجاني وسيبقى كذلك. إن نفعك، فأي مساهمة صغيرة مُرحّب بها وليست مطلوبة. امسح الرمز أو استخدم الرابط.</sys:String>
+    <sys:String x:Key="S_SupportLink">الدعم عبر RedotPay</sys:String>
     <sys:String x:Key="S_By">بواسطة</sys:String>
     <sys:String x:Key="S_TimesFrom">مواقيت الصلاة</sys:String>
     <sys:String x:Key="S_Shortcuts">اختصارات لوحة المفاتيح</sys:String>

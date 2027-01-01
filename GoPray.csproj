@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>GoPray</AssemblyName>
     <RootNamespace>GoPray</RootNamespace>
-    <Version>0.12.0</Version>
+    <Version>0.12.1</Version>
     <AssemblyTitle>GoPray</AssemblyTitle>
     <Product>GoPray</Product>
     <Authors>KiraiEEE</Authors>
@@ -41,6 +41,7 @@
     <Resource Include="app.ico" />
     <Resource Include="app.png" />
     <Resource Include="mosque.png" />
+    <Resource Include="redotpay-qr.png" />
     <Resource Include="adhan.mp3" />
     <!-- Quran reader, same as the mobile app: KFGQPC Uthmanic text, ornamented ayah numbers
          (plain digits drawn as markers), and the calligraphic surah names. -->

@@ -6,7 +6,7 @@
 ; down. Requires Inno Setup 6.1 or newer for the built-in download page.
 
 #define MyAppName "GoPray"
-#define MyAppVersion "0.12.0"
+#define MyAppVersion "0.12.1"
 #define MyAppPublisher "KiraiEEE"
 #define MyAppURL "https://github.com/KiraiEEE/GoPray-PC"
 #define MyAppExeName "GoPray.exe"

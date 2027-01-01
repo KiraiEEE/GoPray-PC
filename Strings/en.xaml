@@ -180,6 +180,9 @@
     <sys:String x:Key="S_Download">Download</sys:String>
 
     <!-- ── About ───────────────────────────────────────────────────────────── -->
+    <sys:String x:Key="S_SupportTitle">Support</sys:String>
+    <sys:String x:Key="S_SupportNote">GoPray is free and stays free. If it has helped you, a small contribution is welcome, never expected. Scan the code or use the link.</sys:String>
+    <sys:String x:Key="S_SupportLink">Support via RedotPay</sys:String>
     <sys:String x:Key="S_By">by</sys:String>
     <sys:String x:Key="S_TimesFrom">Prayer times</sys:String>
     <sys:String x:Key="S_Shortcuts">Keyboard shortcuts</sys:String>
